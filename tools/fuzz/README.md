@@ -12,6 +12,14 @@ a compiler configuration `R CMD check` does not provide.
 ./tools/fuzz/harness FILE   # read one file, for reproducing a finding
 ```
 
+`ole2_fuzz.c` is a separate libFuzzer target over the `EncryptionInfo`
+parser, run by `.github/workflows/fuzz.yaml`. Its seeds, in
+`seeds-encinfo/`, are the `EncryptionInfo` streams of the two readable
+encrypted workbooks in `tests/testthat/fixtures/ole2/`, read out with
+`zuarchive::archive_read(archive_open(path), "Root Entry/EncryptionInfo")`
+(2026-12-03). The Compound File reader it once fuzzed as well is
+zuarchive's now, and fuzzed there.
+
 ## Why a separate harness rather than the package's own tests
 
 The package's tests run inside R, and R is not built with a sanitiser here --

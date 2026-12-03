@@ -2,20 +2,24 @@
 # ./configure.win). Do not edit the generated file: it is .gitignore'd and
 # rewritten on every install.
 #
-# The include paths for <expat.h>, <miniz.h> and <zucrypt.h> are NOT set here.
-# R adds <pkg>/include for every LinkingTo package to CLINK_CPPFLAGS, so
-# declaring zuxml, zukomp and zucrypt there is what puts the headers on the
-# path. If a build fails with "expat.h: No such file or directory", the
-# LinkingTo line in DESCRIPTION is what is wrong, not this file.
+# The include paths for <expat.h>, <zuarchive.h>, <miniz.h> and <zucrypt.h>
+# are NOT set here. R adds <pkg>/include for every LinkingTo package to
+# CLINK_CPPFLAGS, so declaring zuxml, zuarchive, zukomp and zucrypt there is
+# what puts the headers on the path. If a build fails with "expat.h: No such
+# file or directory", the LinkingTo line in DESCRIPTION is what is wrong,
+# not this file.
 #
-# The three static archives have no such mechanism, which is why configure
+# The four static archives have no such mechanism, which is why configure
 # exists: it resolves system.file("lib", package = ...) for each and
 # substitutes the results below.
 #
 #   BUILD_XLSXIO   xlsxio builds its own sources rather than consuming an
 #                  installed libxlsxio
-#   USE_MINIZ      selects the ZIP backend added by
-#                  tools/patches/xlsxio/0001-miniz-zip-backend.patch
+#   USE_ZUARCHIVE  selects the ZIP backend added by
+#                  tools/patches/xlsxio/0011-zuarchive-zip-backend.patch:
+#                  ZIP through zuarchive's C interface (libzuarchive.a),
+#                  in place of 0001's miniz backend, which stays in the
+#                  patched source unused
 #   XML_STATIC     required on Windows: expat_external.h would otherwise mark
 #                  every declaration __declspec(dllimport) and the link fails
 #   MINIZ_NO_ZLIB_COMPATIBLE_NAMES
@@ -26,17 +30,22 @@
 #
 # zucrypt needs no define: zucrypt.h names no backend type, so nothing here has
 # to reproduce how libzucrypt.a was configured (zucrypt design section 8.3).
-PKG_CPPFLAGS = -DBUILD_XLSXIO -DUSE_MINIZ -DXML_STATIC \
+PKG_CPPFLAGS = -DBUILD_XLSXIO -DUSE_ZUARCHIVE -DXML_STATIC \
   -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES \
   -Ivendor/xlsxio/include -Ivendor/xlsxio/lib
 
-# All three paths are single-quoted. They come from system.file(), so they sit
+# All four paths are single-quoted. They come from system.file(), so they sit
 # under the R library, and a library path containing a space -- the norm
 # on Windows, where the user library lives under the profile directory --
 # would otherwise reach the linker as two nonexistent arguments. R quotes
 # the LinkingTo include paths the same way for the same reason.
-PKG_LIBS = '@ZUXML_LIB@/libzuxml.a' '@ZUKOMP_LIB@/libzukomp.a' \
-  '@ZUCRYPT_LIB@/libzucrypt.a'
+#
+# libzuarchive.a comes before libzukomp.a: it calls zukomp's miniz and codecs,
+# and a one-pass linker (GNU ld) takes from an archive only what is undefined
+# when it reaches it (zuarchive's design section 7). It holds zuarchive's own
+# objects only, so the binary carries one miniz, zukomp's.
+PKG_LIBS = '@ZUXML_LIB@/libzuxml.a' '@ZUARCHIVE_LIB@/libzuarchive.a' \
+  '@ZUKOMP_LIB@/libzukomp.a' '@ZUCRYPT_LIB@/libzucrypt.a'
 
 # Listed explicitly rather than via $(wildcard ...): R only auto-compiles
 # src/*.c, xlsxio lives in a subdirectory, and a GNU make wildcard would force
@@ -46,7 +55,7 @@ OBJECTS = \
   init.o \
   zuxlsx.o \
   agile.o \
-  cfb.o \
+  archive.o \
   encinfo.o \
   utf8file.o \
   vendor/xlsxio/lib/xlsxio_read.o \

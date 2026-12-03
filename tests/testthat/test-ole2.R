@@ -4,7 +4,7 @@
 # container holding the encrypted package, which is also what a legacy .xls
 # is -- so the eight-byte signature identifies the container and not which of
 # the two it holds. The directory does, and src/zuxlsx.c reads it (through
-# src/cfb.c) to give each its own answer.
+# src/archive.c and zuarchive) to give each its own answer.
 #
 # Fixtures come from tools/make-ole2.R and msoffcrypto-tool; see
 # fixtures/ole2/MANIFEST.tsv.
@@ -258,4 +258,26 @@ test_that("the classifier reads what the decryptor reads: v4, BIFF5 and storages
     expect_s3_class(cond, "zuxlsx_unsupported_format_error")
     expect_false(inherits(cond, "zuxlsx_encrypted_error"))
   }
+})
+
+test_that("an encrypted package whose stream outruns the file is damaged, with or without a password", {
+  # Apache POI's crash-9bf3cd4b….xlsx (tools/corpus): EncryptionInfo and
+  # EncryptedPackage at the root, but EncryptedPackage declares more bytes
+  # than the whole file holds. [MS-CFB] 2.6.3: a stream's size must be
+  # backed by its sectors, so the container is malformed, and zuarchive
+  # refuses it at open. It is a damaged OLE2 container: not a request for a
+  # password (src/cfb.c's answer, which classified before it checked sizes,
+  # and a password then gave this same error), and not "some other OLE2
+  # document" either.
+  bytes <- readBin(encrypted(), "raw", file.size(encrypted()))
+  at <- cfb_entry_offset(bytes, "EncryptedPackage")
+  bytes <- put_u32(bytes, at + 0x78, length(bytes) + 1)
+  path <- local_workbook_bytes(bytes)
+  for (pw in list(NULL, "zuxlsx")) {
+    cond <- tryCatch(xlsx_sheets(path, password = pw), error = identity)
+    expect_s3_class(cond, "zuxlsx_integrity_error")
+    expect_false(inherits(cond, "zuxlsx_encrypted_error"))
+    expect_false(inherits(cond, "zuxlsx_unsupported_format_error"))
+  }
+  expect_identical(native_status(path), "cfb_malformed")
 })

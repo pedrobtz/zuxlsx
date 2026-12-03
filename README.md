@@ -12,15 +12,17 @@ Read `.xlsx` workbooks from R, password-protected ones included, with no
 system XML, ZIP or cryptography library required.
 
 zuxlsx bundles the [xlsxio](https://github.com/brechtsanders/xlsxio) reader and
-links the [Expat](https://libexpat.github.io/) parser, the
-[miniz](https://github.com/richgel999/miniz) ZIP reader and
+links the [Expat](https://libexpat.github.io/) parser, the ZIP and Compound
+File readers of [zuarchive](https://github.com/pedrobtz/zuarchive) (over
+[miniz](https://github.com/richgel999/miniz)) and
 [TF-PSA-Crypto](https://github.com/Mbed-TLS/TF-PSA-Crypto) statically at
 install time, out of the sibling packages
 [zuxml](https://github.com/pedrobtz/zuxml),
+[zuarchive](https://github.com/pedrobtz/zuarchive),
 [zukomp](https://github.com/pedrobtz/zukomp) and
 [zucrypt](https://github.com/pedrobtz/zucrypt). Those are `LinkingTo`
 dependencies only: the archives end up inside `zuxlsx.so`, so none of the
-three has to be installed or loadable once zuxlsx is built.
+four has to be installed or loadable once zuxlsx is built.
 
 Writing workbooks is out of scope.
 

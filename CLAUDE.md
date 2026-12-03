@@ -18,9 +18,11 @@ sessions do not load the plugin and run without them.
 
 `zuxlsx` is an R package for **reading `.xlsx` workbooks** with no system
 XML or ZIP dependency, built on the sibling `zu*` packages: `zuxml`
-(Expat-backed XML), `zukomp` (miniz-backed DEFLATE) and `zucrypt`
-(TF-PSA-Crypto, for decrypting password-protected workbooks), with vendored
-`xlsxio` supplying the OOXML logic.
+(Expat-backed XML), `zuarchive` (the ZIP and Compound File readers, over
+`zukomp`'s miniz and codecs), `zukomp` and `zucrypt` (TF-PSA-Crypto, for
+decrypting password-protected workbooks), with vendored `xlsxio` supplying
+the OOXML logic. ZIP and Compound Files go through zuarchive from
+2026-12-03 (zuarchive's roadmap Stage 8; design §5 and §21e status notes).
 
 Out of scope or not done: writing workbooks, `.xlsb`, standard (Office
 2007) and extensible encryption, evaluating formulas (the cached value is
@@ -52,8 +54,10 @@ are what the roadmap's closing review is about.
 `CRAN-SUBMISSION`); `Stage 10 — CRAN release` (#61) stays open until it is
 accepted. What remained before submission is in
 [.agents/release-checklist.md](.agents/release-checklist.md). The reading API
-of design §12 is implemented. The siblings are on CRAN and `Remotes:` is
-gone. About 1,500 expectations pass, shuffled, in UTF-8, C and Latin-1
+of design §12 is implemented. The move to zuarchive (branch
+`zuarchive-backend`, a draft pull request) brings back
+`Remotes: pedrobtz/zuarchive, pedrobtz/zukomp` until zuarchive is on CRAN,
+and stays a draft until then. About 1,500 expectations pass, shuffled, in UTF-8, C and Latin-1
 locales, and `R CMD check --as-cran` against the CRAN siblings gives only
 the "New submission" NOTE. The whole-package review of 2026-10-28 is filed
 as issues labelled `review`.
@@ -192,23 +196,28 @@ The build:
   `SystemRequirements: GNU make`, and an `Imports:` entry would add a
   runtime dependency that nothing needs, since the archives are linked
   statically.
-- `DESCRIPTION` has `LinkingTo: zucrypt, zukomp, zuxml` and **no
-  `Imports:`**, which is what design §3 asks for.
-- **There is no `Remotes:`.** zuxml, zukomp and zucrypt all reached CRAN in
-  October 2026 (0.1.0 each), and `Remotes:` was dropped for the CRAN
-  submission.
+- `DESCRIPTION` has `LinkingTo: zuarchive, zucrypt, zukomp, zuxml` and
+  **no `Imports:`**, which is what design §3 asks for.
+- **`Remotes:` is back for zuarchive.** zuxml, zukomp and zucrypt reached
+  CRAN in October 2026 (0.1.0 each). zuarchive has not, and its pull
+  reader needs zukomp from GitHub too, so `Remotes: pedrobtz/zuarchive,
+  pedrobtz/zukomp` stays until both are on CRAN, and this branch is not
+  merged before that.
+- `configure` resolves four archives, linked in this order: `libzuxml.a`,
+  `libzuarchive.a`, `libzukomp.a`, `libzucrypt.a`. `libzuarchive.a` comes
+  before `libzukomp.a` because it calls zukomp's miniz and codecs.
 - `src/Makevars` is generated and `.gitignore`d. `cleanup` removes it.
 
 The native layer is [src/zuxlsx.c](src/zuxlsx.c) (every `.Call` entry point,
 the cell reader and the column builders in one translation unit), plus
 [src/init.c](src/init.c) for registration and the zucrypt backend's lifetime
 (`zuc_init()` on load, `zuc_shutdown()` on unload), [src/agile.c](src/agile.c),
-the decryption core, [src/cfb.c](src/cfb.c), which reads stream contents out
-of a CFB container in memory and also decides what kind of OLE2 file a file
-is, [src/encinfo.c](src/encinfo.c), which parses `EncryptionInfo`, and
+the decryption core, [src/archive.c](src/archive.c), which opens an archive
+through zuarchive, finds an OOXML part by name the way OPC compares names,
+and reads Compound File streams (which also decides what kind of OLE2 file a
+file is), [src/encinfo.c](src/encinfo.c), which parses `EncryptionInfo`, and
 [src/utf8file.c](src/utf8file.c), which opens a UTF-8 path with `_wfopen` on
-Windows. None includes an R header, so the first three can be fuzzed outside
-R (#45).
+Windows. None includes an R header, so they can be fuzzed outside R (#45).
 
 Corpora and supporting trees:
 
@@ -370,7 +379,7 @@ archive paths) are in the family table at the end of the design doc.
   pointer with `R_RegisterCFinalizerEx(..., TRUE)`, or to `R_alloc` under
   `vmaxget`/`vmaxset`. This matters more here than in `zukomp`: an XLSX read
   holds a ZIP handle, a parser and column builders live at once.
-- **The R-free C stays R-free.** `cfb.c`, `encinfo.c`, `agile.c`,
+- **The R-free C stays R-free.** `archive.c`, `encinfo.c`, `agile.c`,
   `utf8file.c` and their headers include no R header and call no R API, so
   `tools/fuzz` can compile them without R (#45).
   `tools/check-layering.sh` enforces it; one convenient `Rf_` call breaks
@@ -420,9 +429,11 @@ Shared `pedrobtz/r-actions` workflows:
 - [vendor.yaml](.github/workflows/vendor.yaml): `tools/vendor/verify`, and
   on a pull request, that a change under `src/vendor/` came with a manifest
   change.
-- [fuzz.yaml](.github/workflows/fuzz.yaml): libFuzzer over the CFB reader
-  and the `EncryptionInfo` parser (`tools/fuzz/ole2_fuzz.c`), nightly as
-  well. Expat is compiled from zuxml's vendored sources. The xlsxio path's
+- [fuzz.yaml](.github/workflows/fuzz.yaml): libFuzzer over the
+  `EncryptionInfo` parser (`tools/fuzz/ole2_fuzz.c`, seeds in
+  `tools/fuzz/seeds-encinfo/`), weekly as well; the Compound File reader is
+  zuarchive's and fuzzed there. Expat is compiled from zuxml's vendored
+  sources. The xlsxio path's
   structure-aware fuzzer, `tools/fuzz/run`, needs R to generate mutants and
   runs by hand (design §18).
 - [coverage.yaml](.github/workflows/coverage.yaml): `coverage.yml`, pinned
@@ -450,7 +461,7 @@ Sanders), **reader only** (`xlsxio_read.c`, `xlsxio_read_sharedstrings.c`,
 headers, `LICENSE.txt`). The writer is not bundled; writing is out of scope
 (§21). Upstream CRLF line endings are kept deliberately.
 
-[tools/patches/xlsxio/](tools/patches/xlsxio/) holds **ten patches**, applied
+[tools/patches/xlsxio/](tools/patches/xlsxio/) holds **eleven patches**, applied
 in order, reproducing the committed copy byte for byte from the pristine
 0.2.36 tarball:
 
@@ -481,6 +492,13 @@ in order, reproducing the committed copy byte for byte from the pristine
   rather than loaded as far as the damage.
 - `0010-refuse-doctype`: every parser xlsxio creates refuses a DOCTYPE,
   which no workbook part carries.
+- `0011-zuarchive-zip-backend`: a `USE_ZUARCHIVE` backend beside 0001's,
+  which `src/Makevars.in` now defines instead of `USE_MINIZ`. Members are
+  opened with `zuar_archive_member_open()` and pulled with
+  `zuar_member_read()` a piece at a time as Expat asks; the end of a member
+  is followed by one more read for zuarchive's CRC-32 verdict, and
+  `zu_member_free()` reports, as miniz's iterator did, whether the member
+  was read whole and checked. 0001's backend stays, unused.
 
 **Never edit `src/vendor/` in place.** Patches live in `tools/patches/`,
 provenance in [tools/vendor/manifest.tsv](tools/vendor/manifest.tsv),

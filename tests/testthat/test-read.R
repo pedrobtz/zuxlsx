@@ -258,3 +258,23 @@ test_that("a table is found wherever it starts, and blank cells do not move it",
     expected
   )
 })
+
+test_that("a workbook at a path outside any one code page is read", {
+  # The archive is opened by zuarchive, from the UTF-8 path this package
+  # passes; on Windows it converts it to UTF-16 and calls _wfopen(), as
+  # miniz did, so under R 4.1 too a name no single code page holds (Greek
+  # and CJK together) opens. Elsewhere the test holds the path to arriving
+  # intact.
+  skip_if(
+    .Platform$OS.type != "windows" && !isTRUE(l10n_info()[["UTF-8"]]),
+    "the locale cannot name such a file"
+  )
+  src <- test_path("sheets", "utf8-sheet-names.xlsx")
+  dir <- file.path(withr::local_tempdir(), intToUtf8(c(0x76ee, 0x5f55)))
+  dir.create(dir)
+  path <- file.path(dir, paste0(intToUtf8(c(0x3a9, 0x2d, 0x65e5, 0x672c)), ".xlsx"))
+  expect_true(file.copy(src, path))
+  expect_identical(xlsx_sheets(path), xlsx_sheets(src))
+  expect_identical(xlsx_read(path), xlsx_read(src))
+  expect_identical(xlsx_cells(path, sheet = 2), xlsx_cells(src, sheet = 2))
+})

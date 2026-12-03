@@ -28,7 +28,7 @@
 #include <xlsxio_version.h>
 
 #include "agile.h"
-#include "cfb.h"
+#include "archive.h"
 #include "encinfo.h"
 #include "utf8file.h"
 
@@ -172,10 +172,11 @@ static int collect_sheet(const char *name, void *data) {
  * those names needs the header, the FAT and the directory chain and nothing
  * else -- no mini stream, no stream contents, no password.
  *
- * That is what ole2_classify() below asks cfb.c, and it is the difference
- * between telling someone their file needs a password and telling them it
- * might. It uses the same reader the decryption does -- DIFAT sectors, 64-bit
- * offsets, a bounded walk of the root's directory tree -- so a container that
+ * That is what ole2_classify() below asks zuarchive's Compound File reader
+ * (through archive.c), and it is the difference between telling someone
+ * their file needs a password and telling them it might. It uses the same
+ * reader the decryption does -- DIFAT sectors, 64-bit offsets, a bounded
+ * walk of the directory -- so a container that
  * classifies as encrypted is one that can be decrypted, and a stream inside
  * a storage counts for neither.
  *
@@ -188,7 +189,8 @@ static int collect_sheet(const char *name, void *data) {
 typedef enum {
   OLE2_ENCRYPTED,     /* an encrypted OOXML package */
   OLE2_XLS,           /* a legacy BIFF workbook */
-  OLE2_UNKNOWN,       /* a CFB container holding neither, or unreadable */
+  OLE2_UNKNOWN,       /* a CFB container holding neither, or too short */
+  OLE2_DAMAGED,       /* a CFB container zuarchive refuses as malformed */
   OLE2_MEMORY         /* ran out of memory finding out */
 } ole2_kind_t;
 
@@ -209,9 +211,15 @@ static int file_is_cfb(const char *file) {
   return yes;
 }
 
-/* Which kind of CFB container `bytes` is. A container cfb.c cannot read far
+/* Which kind of CFB container `bytes` is. A container zuarchive cannot read far
    enough into is still OLE2 -- reporting it as anything else would send the
-   caller back to the ZIP error it already saw. Both encryption streams, or
+   caller back to the ZIP error it already saw. One it refuses as malformed
+   is a damaged OLE2 container, whatever its directory might have said:
+   zuarchive checks every stream's size against the file at open, where
+   src/cfb.c classified first and checked sizes only on reading a stream,
+   so a truncated encrypted package asked for a password and then, given
+   one, was damaged all the same (Apache POI's crash-9bf3cd4b….xlsx in
+   tools/corpus). Both encryption streams, or
    it is not an encrypted package: EncryptionInfo alone appears in containers
    this reader has no business guessing about. */
 static ole2_kind_t ole2_classify(const uint8_t *bytes, size_t len) {
@@ -220,6 +228,7 @@ static ole2_kind_t ole2_classify(const uint8_t *bytes, size_t len) {
   ole2_kind_t kind = OLE2_UNKNOWN;
 
   if (st == CFB_MEMORY) return OLE2_MEMORY;
+  if (st == CFB_MALFORMED) return OLE2_DAMAGED;
   if (st != CFB_OK) return OLE2_UNKNOWN;
   if (cfb_has_stream(&c, "EncryptionInfo") == CFB_OK &&
       cfb_has_stream(&c, "EncryptedPackage") == CFB_OK) {
@@ -240,7 +249,7 @@ static ole2_kind_t ole2_classify(const uint8_t *bytes, size_t len) {
  * opened with xlsxioread_open_memory(). The plaintext never becomes an R
  * object and never touches the disk. It belongs to an external pointer whose
  * finalizer wipes it before freeing it, so an error while cells are being
- * built still disposes of it; miniz reads it in place, so it must outlive the
+ * built still disposes of it; zuarchive reads it in place, so it must outlive the
  * reader, which every entry point below closes first. */
 typedef struct {
   uint8_t *data;
@@ -353,8 +362,8 @@ static const char *decrypt_package(const uint8_t *bytes, size_t len, const char 
   }
 
 done:
-  free(info);
-  free(package);
+  cfb_free(info);
+  cfb_free(package);
   if (status == NULL) {
     *out = plain;
     *out_len = size;
@@ -387,11 +396,13 @@ static const char *resolve_source(const char *file, SEXP password, SEXP holder,
   rc = read_file(file, &bytes, &len);
   if (rc <= 0) return rc < 0 ? STATUS_MEMORY : STATUS_ZIP_OPEN;
   kind = ole2_classify(bytes, len);
-  /* A password changes nothing for a legacy .xls or an unknown container,
-     and without one an encrypted package is still only reported. */
+  /* A password changes nothing for a legacy .xls, a damaged or an unknown
+     container, and without one an encrypted package is still only
+     reported. */
   if (kind != OLE2_ENCRYPTED || password == R_NilValue) {
     free(bytes);
     return kind == OLE2_MEMORY ? STATUS_MEMORY
+         : kind == OLE2_DAMAGED ? STATUS_CFB_MALFORMED
          : kind == OLE2_ENCRYPTED ? STATUS_ENCRYPTED
          : kind == OLE2_XLS ? STATUS_XLS : STATUS_OLE2;
   }
@@ -433,55 +444,30 @@ static int password_ok(SEXP password) {
 }
 
 /* Opens the archive a reader would: the file, or the decrypted package in
-   memory when there is one. */
-static int zip_open(mz_zip_archive *zip, const char *file,
-                    const uint8_t *buf, size_t len) {
-  memset(zip, 0, sizeof(*zip));
-  return buf != NULL ? mz_zip_reader_init_mem(zip, buf, len, 0)
-                     : mz_zip_reader_init_file(zip, file, 0);
-}
-
-/* An archive member by part name, matched as patch 0005 matches them inside
-   xlsxio -- backslashes as slashes, ASCII case folded, the first match in the
-   central directory winning -- so a diagnostic looks at the member the
-   reader would have read, not at another copy of it. */
-static int locate_part(mz_zip_archive *zip, const char *name, mz_uint32 *index) {
-  size_t len = strlen(name);
-  mz_uint count = mz_zip_reader_get_num_files(zip);
-  mz_uint i;
-
-  for (i = 0; i < count; i++) {
-    char stored[MZ_ZIP_MAX_ARCHIVE_FILENAME_SIZE];
-    size_t j;
-    mz_uint got = mz_zip_reader_get_filename(zip, i, stored, sizeof(stored));
-    if (got == 0 || got > sizeof(stored) || strlen(stored) != len) continue;
-    for (j = 0; j < len; j++) {
-      char a = stored[j] == '\\' ? '/' : stored[j];
-      char b = name[j] == '\\' ? '/' : name[j];
-      if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
-      if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
-      if (a != b) break;
-    }
-    if (j == len) {
-      *index = i;
-      return 1;
-    }
+   memory when there is one. NULL when it is not a ZIP zuarchive opens. A
+   part is located as patch 0011 locates it inside xlsxio
+   (zuxlsx_archive_locate(): backslashes as slashes, ASCII case folded, the
+   first match in the central directory winning), so a diagnostic looks at
+   the member the reader would have read, not at another copy of it. */
+static zuar_archive *zip_open(const char *file, const uint8_t *buf,
+                              size_t len) {
+  zuar_archive *zip = NULL;
+  if (zuxlsx_archive_open(&zip, file, buf, len, ZUAR_FORMAT_ZIP) != ZUAR_OK) {
+    return NULL;
   }
-  return 0;
+  return zip;
 }
 
 static int file_is_xlsb(const char *file, const uint8_t *buf, size_t len) {
-  mz_zip_archive zip;
-  mz_uint32 index;
-  int found = 0;
+  zuar_archive *zip = zip_open(file, buf, len);
+  size_t index;
+  int found;
 
-  if (!zip_open(&zip, file, buf, len)) {
+  if (zip == NULL) {
     return 0;
   }
-  if (locate_part(&zip, "xl/workbook.bin", &index)) {
-    found = 1;
-  }
-  mz_zip_reader_end(&zip);
+  found = zuxlsx_archive_locate(zip, "xl/workbook.bin", &index);
+  zuar_archive_close(&zip);
   return found;
 }
 
@@ -490,7 +476,7 @@ static int file_is_xlsb(const char *file, const uint8_t *buf, size_t len) {
  * Asked only once a workbook has already failed to declare a worksheet, so
  * the cost is irrelevant and the answer is the difference between "this file
  * is not a workbook" and "xl/workbook.xml is broken at line 4". xlsxio does
- * not report why its parse produced nothing, but Expat and miniz are both
+ * not report why its parse produced nothing, but Expat and zuarchive are both
  * linked here directly, so the question can be asked without it.
  *
  * Only the two parts that must be well-formed for a workbook to be found are
@@ -510,30 +496,35 @@ static void XMLCALL refuse_doctype(void *data, const XML_Char *name,
    in *line, 2 if the ZIP checks fail, -1 if it cannot be read at all.
    Streamed rather than extracted whole: a member's declared size is the
    archive's word, not a bound. */
-static int check_part(mz_zip_archive *zip, mz_uint32 index, int *line) {
-  mz_zip_reader_extract_iter_state *it;
+static int check_part(zuar_archive *zip, size_t index, int *line) {
+  zuar_member *it = NULL;
   XML_Parser parser;
+  zuar_status st = ZUAR_OK;
   int bad = 0;
 
-  it = mz_zip_reader_extract_iter_new(zip, index, 0);
-  if (it == NULL) {
+  if (zuar_archive_member_open(zip, index, &it) != ZUAR_OK) {
     return -1;
   }
   parser = XML_ParserCreate(NULL);
   if (parser == NULL) {
-    mz_zip_reader_extract_iter_free(it);
+    zuar_member_close(&it);
     return -1;
   }
   XML_SetUserData(parser, parser);
   XML_SetStartDoctypeDeclHandler(parser, refuse_doctype);
   for (;;) {
     void *chunk = XML_GetBuffer(parser, 65536);
-    size_t got;
+    size_t got = 0;
     if (chunk == NULL) {
       bad = -1;
       break;
     }
-    got = mz_zip_reader_extract_iter_read(it, chunk, 65536);
+    /* Pieces of 65536 bytes, a short one only at the end; the call that
+       finds no more bytes compares the CRC-32 (zuarchive.h). */
+    st = zuar_member_read(it, (unsigned char *) chunk, 65536, &got);
+    if (st != ZUAR_OK) {
+      got = 0;
+    }
     if (XML_ParseBuffer(parser, (int)got, got == 0) == XML_STATUS_ERROR) {
       *line = (int)XML_GetCurrentLineNumber(parser);
       bad = 1;
@@ -544,8 +535,9 @@ static int check_part(mz_zip_archive *zip, mz_uint32 index, int *line) {
     }
   }
   XML_ParserFree(parser);
-  if (!mz_zip_reader_extract_iter_free(it) && bad == 0) {
-    bad = 2;
+  zuar_member_close(&it);
+  if (st != ZUAR_OK && bad == 0) {
+    bad = st == ZUAR_E_NOMEM ? -1 : 2;
   }
   return bad;
 }
@@ -562,27 +554,28 @@ static void copy_name(char *out, size_t outlen, const char *name) {
  * Asked only once a workbook has already failed to declare a worksheet, so
  * the cost is irrelevant and the answer is the difference between "this file
  * is not a workbook" and "xl/workbook.xml is broken at line 4". xlsxio does
- * not report why its parse produced nothing, but Expat and miniz are both
+ * not report why its parse produced nothing, but Expat and zuarchive are both
  * linked here directly, so the question can be asked without it. */
 static int first_malformed_part(const char *file, const uint8_t *zbuf,
                                 size_t zlen, char *out, size_t outlen,
                                 int *line) {
   static const char *const PARTS[] = {"[Content_Types].xml", "xl/workbook.xml"};
-  mz_zip_archive zip;
+  zuar_archive *zip = zip_open(file, zbuf, zlen);
   size_t i;
   int found = 0;
 
-  if (!zip_open(&zip, file, zbuf, zlen)) {
+  if (zip == NULL) {
     return 0;
   }
   for (i = 0; i < sizeof(PARTS) / sizeof(PARTS[0]) && !found; i++) {
-    mz_uint32 index;
-    if (locate_part(&zip, PARTS[i], &index) && check_part(&zip, index, line) == 1) {
+    size_t index;
+    if (zuxlsx_archive_locate(zip, PARTS[i], &index) &&
+        check_part(zip, index, line) == 1) {
       copy_name(out, outlen, PARTS[i]);
       found = 1;
     }
   }
-  mz_zip_reader_end(&zip);
+  zuar_archive_close(&zip);
   return found;
 }
 
@@ -601,31 +594,31 @@ static int first_malformed_part(const char *file, const uint8_t *zbuf,
 static const char *damaged_listing_part(const char *file, const uint8_t *buf,
                                         size_t len, char *out, size_t outlen,
                                         int *line) {
-  mz_zip_archive zip;
-  mz_uint count, i;
+  zuar_archive *zip = zip_open(file, buf, len);
+  size_t count = 0, i;
   const char *why = NULL;
 
-  if (!zip_open(&zip, file, buf, len)) {
+  if (zip == NULL) {
     return NULL;
   }
-  count = mz_zip_reader_get_num_files(&zip);
+  zuar_archive_count(zip, &count);
   for (i = 0; i < count && why == NULL; i++) {
-    char name[MZ_ZIP_MAX_ARCHIVE_FILENAME_SIZE];
-    mz_uint got = mz_zip_reader_get_filename(&zip, i, name, sizeof(name));
+    zuar_archive_entry e;
     int st;
-    if (got == 0 || got > sizeof(name)) continue;
-    if (!(strcmp(name, "[Content_Types].xml") == 0 ||
-          strcmp(name, "xl/workbook.xml") == 0 ||
-          strcmp(name, "xl/_rels/workbook.xml.rels") == 0)) {
+    e.struct_size = (uint32_t) sizeof e;
+    if (zuar_archive_entry_at(zip, i, &e) != ZUAR_OK) continue;
+    if (!(strcmp(e.name, "[Content_Types].xml") == 0 ||
+          strcmp(e.name, "xl/workbook.xml") == 0 ||
+          strcmp(e.name, "xl/_rels/workbook.xml.rels") == 0)) {
       continue;
     }
-    st = check_part(&zip, i, line);
+    st = check_part(zip, i, line);
     if (st == 1 || st == 2) {
-      copy_name(out, outlen, name);
+      copy_name(out, outlen, e.name);
       why = st == 1 ? STATUS_XML : STATUS_PART_ZIP;
     }
   }
-  mz_zip_reader_end(&zip);
+  zuar_archive_close(&zip);
   return why;
 }
 
@@ -677,7 +670,7 @@ SEXP C_xlsx_sheets(SEXP path, SEXP password) {
   plain = (plain_buf *) R_ExternalPtrAddr(holder);
 
   /* No R allocation between here and xlsxioread_close(): while the reader is
-     open it owns a miniz archive handle and an Expat parser, and neither is
+     open it owns a zuarchive archive and an Expat parser, and neither is
      reachable from R to be cleaned up if something unwound past them. */
   reader = open_reader(file, plain);
   if (reader == NULL) {
@@ -2053,7 +2046,7 @@ static void stream_bufs_finalizer(SEXP ptr) {
   size_t i;
 
   if (b == NULL) return;
-  for (i = 0; i < b->n; i++) free(b->data[i]);
+  for (i = 0; i < b->n; i++) cfb_free(b->data[i]);
   free(b->data);
   free(b->lens);
   free(b);
@@ -2148,8 +2141,8 @@ typedef struct {
 static void decrypt_bag_finalizer(SEXP ptr) {
   decrypt_bag *b = (decrypt_bag *) R_ExternalPtrAddr(ptr);
   if (b == NULL) return;
-  free(b->info);
-  free(b->package);
+  cfb_free(b->info);
+  cfb_free(b->package);
   if (b->have_parsed) encinfo_free(&b->parsed);
   free(b);
   R_ClearExternalPtr(ptr);
