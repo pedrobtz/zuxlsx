@@ -8,7 +8,23 @@
 #include <string.h>
 #include <expat.h>
 
-#if defined(USE_MINIZ)
+#if defined(USE_ZUARCHIVE)
+#  include <zuarchive.h>
+//zuxlsx: the archive is zuarchive's (libzuarchive.a), and a member is read
+//by pulling pieces from it, so the parser can be suspended between rows as
+//with miniz's extraction iterator
+typedef struct zu_zip_member {
+  zuar_member* member;
+  zuar_status status;   //the first failure, or ZUAR_OK
+  int ended;            //every byte read and the CRC-32 compared
+} zu_zip_member;
+#  define ZIPFILETYPE zuar_archive
+#  define ZIPFILEENTRYTYPE zu_zip_member
+//zuxlsx: how an archive is opened and how a part name finds its member are
+//zuxlsx's own (src/archive.c)
+zuar_status zuxlsx_archive_open (zuar_archive** out, const char* path, const void* data, size_t len, zuar_format format);
+int zuxlsx_archive_locate (const zuar_archive* a, const char* part, size_t* index);
+#elif defined(USE_MINIZ)
 #  include "miniz.h"
 #  define ZIPFILETYPE mz_zip_archive
 #  define ZIPFILEENTRYTYPE mz_zip_reader_extract_iter_state
@@ -68,7 +84,72 @@ static const XLSXIOCHAR* xltm_content_type = X("application/vnd.ms-excel.templat
 
 #if !defined(XML_UNICODE_WCHAR_T) && !defined(XML_UNICODE)
 
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+/* zuxlsx: a member by part name, located by zuxlsx_archive_locate() as
+   patch 0005 located it (backslashes as slashes, ASCII case folded, the
+   first match in the central directory winning), then opened for pulling.
+   NULL when there is no such part or zuarchive refuses the member (an
+   encrypted or unsupported one, a local header that does not match), which
+   the callers read as "not in the archive", as they did miniz's. */
+static zu_zip_member* zu_member_open (zuar_archive* archive, const char* filename)
+{
+  zu_zip_member* result;
+  size_t index;
+  if (!filename || !zuxlsx_archive_locate(archive, filename, &index))
+    return NULL;
+  if ((result = (zu_zip_member*)calloc(1, sizeof(zu_zip_member))) == NULL)
+    return NULL;
+  if (zuar_archive_member_open(archive, index, &result->member) != ZUAR_OK) {
+    free(result);
+    return NULL;
+  }
+  return result;
+}
+
+/* zuxlsx: as mz_zip_reader_extract_iter_read(): up to n bytes, fewer only at
+   the end or on a failure, which zu_member_free() then reports. zuarchive
+   compares the CRC-32 on the call that finds no more bytes, so that call is
+   made here as soon as a short piece shows the end. */
+static size_t zu_member_read (zu_zip_member* z, void* buf, size_t n)
+{
+  size_t got = 0;
+  zuar_status st;
+  if (!z || z->ended || z->status != ZUAR_OK || n == 0)
+    return 0;
+  st = zuar_member_read(z->member, (unsigned char*)buf, n, &got);
+  if (st != ZUAR_OK) {
+    z->status = st;
+    return 0;
+  }
+  if (got < n) {
+    if (got > 0) {
+      unsigned char one[1];
+      size_t more = 0;
+      st = zuar_member_read(z->member, one, 1, &more);
+      if (st == ZUAR_OK && more > 0)
+        st = ZUAR_E_MALFORMED;
+      z->status = st;
+    }
+    z->ended = 1;
+  }
+  return got;
+}
+
+/* zuxlsx: as mz_zip_reader_extract_iter_free(): frees the member, and says
+   whether it was read to its end and passed every check (1), or not (0: read
+   only in part, damaged, or its CRC-32 does not match). */
+static int zu_member_free (zu_zip_member* z)
+{
+  int ok;
+  if (!z)
+    return 0;
+  ok = z->ended && z->status == ZUAR_OK;
+  zuar_member_close(&z->member);
+  free(z);
+  return ok;
+}
+
+#elif defined(USE_MINIZ)
 /* zuxlsx: locate an archive member by part name, tolerating the spellings
    real producers actually use.
 
@@ -133,7 +214,10 @@ static ZIPFILEENTRYTYPE* XML_Char_openzip (ZIPFILETYPE* archive, const XML_Char*
 {
   if (!filename || !*filename)
     return NULL;
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+  (void)flags;
+  return zu_member_open(archive, filename);
+#elif defined(USE_MINIZ)
   mz_uint32 file_index;
   (void)flags;
   if (!zu_locate_member(archive, filename, &file_index))
@@ -191,7 +275,10 @@ static ZIPFILEENTRYTYPE* XML_Char_openzip (ZIPFILETYPE* archive, const XML_Char*
     return NULL;
   if ((s = chardupXML_Char(filename)) == NULL)
     return NULL;
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+  (void)flags;
+  result = zu_member_open(archive, s);
+#elif defined(USE_MINIZ)
   mz_uint32 file_index;
   (void)flags;
   if (!zu_locate_member(archive, s, &file_index))
@@ -297,7 +384,9 @@ static int expat_process_zip_file_checked (ZIPFILETYPE* zip, const XML_Char* fil
   ZIPFILEENTRYTYPE* zipfile;
   XML_Parser parser;
   void* buf;
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+  size_t buflen;
+#elif defined(USE_MINIZ)
   size_t buflen;
 #elif defined(USE_MINIZIP)
   int buflen;
@@ -318,7 +407,10 @@ static int expat_process_zip_file_checked (ZIPFILETYPE* zip, const XML_Char* fil
     *xmlparser = parser;
   zu_parse_push(parser);
   buf = XML_GetBuffer(parser, PARSE_BUFFER_SIZE);
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+    while (buf) {
+      buflen = zu_member_read(zipfile, buf, PARSE_BUFFER_SIZE);
+#elif defined(USE_MINIZ)
     while (buf) {
       buflen = mz_zip_reader_extract_iter_read(zipfile, buf, PARSE_BUFFER_SIZE);
 #elif defined(USE_MINIZIP)
@@ -345,7 +437,10 @@ static int expat_process_zip_file_checked (ZIPFILETYPE* zip, const XML_Char* fil
     }
   zu_parse_pop();
   XML_ParserFree(parser);
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+  if (!zu_member_free(zipfile) && checked == 0)
+    checked = 2;
+#elif defined(USE_MINIZ)
   if (!mz_zip_reader_extract_iter_free(zipfile) && checked == 0)
     checked = 2;
 #elif defined(USE_MINIZIP)
@@ -392,7 +487,9 @@ static enum XML_Status expat_process_zip_file_resume_inner (ZIPFILEENTRYTYPE* zi
   if (status == XML_STATUS_ERROR && XML_GetErrorCode(xmlparser) != XML_ERROR_NOT_SUSPENDED)
     return status;
   void* buf;
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+  size_t buflen;
+#elif defined(USE_MINIZ)
   size_t buflen;
 #elif defined(USE_MINIZIP)
   int buflen;
@@ -401,7 +498,10 @@ static enum XML_Status expat_process_zip_file_resume_inner (ZIPFILEENTRYTYPE* zi
 #endif
   int done;
   buf = XML_GetBuffer(xmlparser, PARSE_BUFFER_SIZE);
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+  while (buf) {
+    buflen = zu_member_read(zipfile, buf, PARSE_BUFFER_SIZE);
+#elif defined(USE_MINIZ)
   while (buf) {
     buflen = mz_zip_reader_extract_iter_read(zipfile, buf, PARSE_BUFFER_SIZE);
 #elif defined(USE_MINIZIP)
@@ -569,7 +669,12 @@ DLL_EXPORT_XLSXIO xlsxioreader xlsxioread_open (const char* filename)
 {
   xlsxioreader result;
   if ((result = (xlsxioreader)calloc(1, sizeof(struct xlsxio_read_struct))) != NULL) {
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+    if (zuxlsx_archive_open(&result->zip, filename, NULL, 0, ZUAR_FORMAT_ZIP) != ZUAR_OK) {
+      free(result);
+      return NULL;
+    }
+#elif defined(USE_MINIZ)
     if ((result->zip = (ZIPFILETYPE*)calloc(1, sizeof(ZIPFILETYPE))) == NULL || !mz_zip_reader_init_file(result->zip, filename, 0)) {
       free(result->zip);
       free(result);
@@ -663,7 +768,12 @@ DLL_EXPORT_XLSXIO xlsxioreader xlsxioread_open_filehandle (int filehandle)
 {
   xlsxioreader result;
   if ((result = (xlsxioreader)calloc(1, sizeof(struct xlsxio_read_struct))) != NULL) {
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+    //zuxlsx: zuarchive opens a path or bytes, not a descriptor
+    (void)filehandle;
+    free(result);
+    return NULL;
+#elif defined(USE_MINIZ)
     if ((result->zip_file = fdopen(filehandle, "rb")) == NULL || (result->zip = (ZIPFILETYPE*)calloc(1, sizeof(ZIPFILETYPE))) == NULL || !mz_zip_reader_init_cfile(result->zip, result->zip_file, 0, 0)) {
       if (result->zip_file)
         fclose(result->zip_file);
@@ -810,7 +920,18 @@ long ZCALLBACK minizip_io_memory_seek_file_fn (voidpf opaque, voidpf stream, uLo
 DLL_EXPORT_XLSXIO xlsxioreader xlsxioread_open_memory (void* data, uint64_t datalen, int freedata)
 {
   xlsxioreader result;
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+  if ((result = (xlsxioreader)calloc(1, sizeof(struct xlsxio_read_struct))) != NULL) {
+    result->zip_data = data;
+    result->zip_freedata = freedata;
+    if (zuxlsx_archive_open(&result->zip, NULL, data, (size_t)datalen, ZUAR_FORMAT_ZIP) != ZUAR_OK) {
+      if (freedata)
+        free(data);
+      free(result);
+      return NULL;
+    }
+  }
+#elif defined(USE_MINIZ)
   if ((result = (xlsxioreader)calloc(1, sizeof(struct xlsxio_read_struct))) != NULL) {
     result->zip_data = data;
     result->zip_freedata = freedata;
@@ -864,7 +985,11 @@ DLL_EXPORT_XLSXIO void xlsxioread_close (xlsxioreader handle)
 {
   if (handle) {
     //note: no need to call zip_source_free() after successful use in zip_open_from_source()
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+    zuar_archive_close(&handle->zip);
+    if (handle->zip_freedata)
+      free(handle->zip_data);
+#elif defined(USE_MINIZ)
     mz_zip_reader_end(handle->zip);
     free(handle->zip);
     if (handle->zip_file)
@@ -916,7 +1041,17 @@ void iterate_files_by_contenttype_expat_callback_element_start (void* callbackda
         XML_Char* filename;
         size_t filenamelen;
         size_t extensionlen = XML_Char_len(extension);
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+        size_t i;
+        size_t zipnumfiles = 0;
+        zuar_archive_count(data->zip, &zipnumfiles);
+        for (i = 0; i < zipnumfiles; i++) {
+          zuar_archive_entry entry;
+          entry.struct_size = (uint32_t)sizeof(entry);
+          if (zuar_archive_entry_at(data->zip, i, &entry) != ZUAR_OK)
+            continue;
+          filename = XML_Char_dupchar(entry.name);
+#elif defined(USE_MINIZ)
         mz_uint i;
         mz_uint zipnumfiles = mz_zip_reader_get_num_files(data->zip);
         for (i = 0; i < zipnumfiles; i++) {
@@ -1863,7 +1998,13 @@ DLL_EXPORT_XLSXIO int xlsxioread_sheet_finish (xlsxioreadersheet sheethandle, un
   result = sheethandle->processcallbackdata.zuxlsx_error;
   if (line)
     *line = sheethandle->processcallbackdata.zuxlsx_error_line;
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+  if (sheethandle->zipfile) {
+    if (!zu_member_free(sheethandle->zipfile) && result == XLSXIOREAD_SHEET_ERROR_NONE)
+      result = XLSXIOREAD_SHEET_ERROR_ZIP;
+    sheethandle->zipfile = NULL;
+  }
+#elif defined(USE_MINIZ)
   if (sheethandle->zipfile) {
     if (!mz_zip_reader_extract_iter_free(sheethandle->zipfile) && result == XLSXIOREAD_SHEET_ERROR_NONE)
       result = XLSXIOREAD_SHEET_ERROR_ZIP;
@@ -2068,7 +2209,9 @@ DLL_EXPORT_XLSXIO void xlsxioread_sheetlist_close (xlsxioreadersheetlist sheetli
   if (sheetlisthandle->xmlparser)
     XML_ParserFree(sheetlisthandle->xmlparser);
   if (sheetlisthandle->zipfile)
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+    zu_member_free(sheetlisthandle->zipfile);
+#elif defined(USE_MINIZ)
     mz_zip_reader_extract_iter_free(sheetlisthandle->zipfile);
 #elif defined(USE_MINIZIP)
     unzCloseCurrentFile(sheetlisthandle->zipfile);
@@ -2162,7 +2305,9 @@ DLL_EXPORT_XLSXIO void xlsxioread_sheet_close (xlsxioreadersheet sheethandle)
     XML_ParserFree(sheethandle->processcallbackdata.xmlparser);
   data_sheet_callback_data_cleanup(&sheethandle->processcallbackdata);
   if (sheethandle->zipfile)
-#ifdef USE_MINIZ
+#if defined(USE_ZUARCHIVE)
+    zu_member_free(sheethandle->zipfile);
+#elif defined(USE_MINIZ)
     mz_zip_reader_extract_iter_free(sheethandle->zipfile);
 #elif defined(USE_MINIZIP)
     unzCloseCurrentFile(sheethandle->zipfile);

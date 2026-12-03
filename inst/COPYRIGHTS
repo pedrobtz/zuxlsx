@@ -20,7 +20,7 @@ Only the XLSX *reader* is bundled: xlsxio_read.c, xlsxio_read_sharedstrings.c
 and their headers. The writer (xlsxio_write.c) is deliberately not bundled --
 writing workbooks is out of scope (design section 21).
 
-The bundled copy carries ten local patches, in tools/patches/xlsxio/,
+The bundled copy carries eleven local patches, in tools/patches/xlsxio/,
 applied in order. None is in upstream; the crash 0007 fixes has been
 reported there.
 
@@ -90,12 +90,19 @@ reported there.
       internal subset's entity used to reach a cell as literal text.
       Written for zuxlsx.
 
-Running the ten patches in order against the pristine 0.2.36 release archive
+  0011-zuarchive-zip-backend.patch
+      Adds a USE_ZUARCHIVE backend beside 0001's USE_MINIZ one, which the
+      build now defines instead: the reader opens, finds and pulls archive
+      members through zuarchive's C interface (zuar_archive_member_open,
+      zuar_member_read, zuar_member_close), a piece at a time as Expat asks
+      for more. 0001's backend stays in the file, unused. Written for zuxlsx.
+
+Running the eleven patches in order against the pristine 0.2.36 release archive
 reproduces src/vendor/xlsxio/ byte for byte, including line endings. No other
 modification is made to the bundled code, and it is never edited in place:
 tools/vendor/fetch re-derives it, and tools/vendor/verify checks the result.
 
-Line endings are CRLF, as shipped by upstream, except on the lines the ten
+Line endings are CRLF, as shipped by upstream, except on the lines the eleven
 patches introduce. They are deliberately not normalised, so the kept files
 still match the release archive.
 
@@ -145,8 +152,21 @@ Both are MIT.
       As above: the source and its provenance live in zukomp.
 
 Only the reader side of each is linked in. Expat contributes its parser;
-miniz contributes DEFLATE and the ZIP reader. Neither library's own tests,
+miniz contributes DEFLATE and the ZIP central directory reader,
+which zuarchive drives. Neither library's own tests,
 utilities or build systems are involved.
+
+-------------------------------------------------------------------------------
+zuarchive (linked, not bundled)
+-------------------------------------------------------------------------------
+
+zuxlsx links libzuarchive.a from zuarchive statically at install time: its
+ZIP and Compound File readers, through which every workbook and every
+encrypted file is read. zuarchive is Copyright 2026 the zuarchive authors,
+the same holder as this package, under the same MIT licence, so no further
+notice is needed. Its Compound File reader is adapted from the src/cfb.c this
+package used to carry. Its ZIP reader calls the miniz above, from
+libzukomp.a; zuarchive bundles no copy of its own.
 
 -------------------------------------------------------------------------------
 TF-PSA-Crypto (linked, not bundled)

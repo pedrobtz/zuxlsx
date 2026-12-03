@@ -4,7 +4,7 @@
 # container holding the encrypted package, which is also what a legacy .xls
 # is -- so the eight-byte signature identifies the container and not which of
 # the two it holds. The directory does, and src/zuxlsx.c reads it (through
-# src/cfb.c) to give each its own answer.
+# src/archive.c and zuarchive) to give each its own answer.
 #
 # Fixtures come from tools/make-ole2.R and msoffcrypto-tool; see
 # fixtures/ole2/MANIFEST.tsv.
