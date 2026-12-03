@@ -293,6 +293,42 @@ One detail worth knowing: `mz_zip_reader_extract_iter_read()` returns
 patch moves the read into the loop body; a short read still ends the stream
 through the existing `done` test.
 
+### Status, 2026-12-03: through zuarchive, not miniz directly
+
+ZIP is read through zuarchive's C interface (`LinkingTo: zuarchive`,
+`libzuarchive.a` linked before `libzukomp.a`), zuarchive's roadmap Stage 8.
+Patch `0011-zuarchive-zip-backend` adds a `USE_ZUARCHIVE` backend beside
+0001's, and `src/Makevars.in` defines it instead of `USE_MINIZ`; 0001 stays
+in the file, unused, so the patch series still replays.
+
+xlsxio suspends Expat after each row and pulls more of the worksheet when
+the caller asks for the next one, so it needs a member it can read a piece
+at a time. zuarchive's push stream could not serve that; zuarchive added a
+pull reader (`zuar_archive_member_open()`, `zuar_member_read()`,
+`zuar_member_close()`) for it, the maintainer's choice of 2026-12-03. The
+patch keeps miniz's iterator contract: a short read only at the end, and
+`zu_member_free()` answering, as `mz_zip_reader_extract_iter_free()` did,
+whether the member was read whole and its CRC-32 matched.
+
+What stays in zuxlsx, in `src/archive.c`: which limits an archive is opened
+with (zuarchive's largest, keeping this package's status quo of no archive
+limits of its own, #26, #41), and OOXML's part name comparison (0005's rule:
+backslashes as slashes, ASCII case folded, first match in central directory
+order) over `zuar_archive_entry_at()`. zuarchive compares names exactly, as
+a container should; OPC's case-insensitive part names are this package's
+concern.
+
+Two differences a test could notice. A member name not flagged UTF-8 is read
+as CP437 by zuarchive, as APPNOTE says, where miniz handed back the raw
+bytes; no fixture here has such a name, and xlsxio compares part names in
+ASCII. And zuarchive's `open_path` uses `fopen()`, which takes the native
+encoding: a non-ASCII workbook path opens on Windows from R 4.2 (UTF-8
+native) but not under an older R, where miniz's `_wfopen` used to manage.
+`Depends: R (>= 4.1)` admits R 4.1 on Windows, so that is a regression
+there, recorded in NEWS.
+
+`mz_version()` is still called by `xlsx_info()`, from `libzukomp.a`.
+
 ---
 
 ## 6. xlsxio integration
@@ -2142,6 +2178,27 @@ which [MS-CFB] does not allow, because it only ever needed the directory.
 Under ASan and UBSan, outside R: every truncation of four containers (the
 two real fixtures, a built v3 and v4) and 160,000 randomly damaged copies,
 with no report. The proper fuzzer is #45's.
+
+**Update, 2026-12-03: replaced by zuarchive's reader.** `src/cfb.c` is gone.
+zuarchive's Compound File reader is adapted from it, keeps every rule
+above, and is fuzzed and tested in zuarchive (its roadmap Stage 4).
+`src/archive.c` keeps the `cfb_open()` / `cfb_has_stream()` /
+`cfb_stream()` interface over it. zuarchive names a stream by its path from
+the root entry and compares it exactly; `find_at_root()` in `archive.c`
+finds a root-level stream by name with ASCII case folded, as [MS-CFB] 2.6.4
+compares names, and two such streams at the root are still malformed.
+
+One behaviour changed. A root child tree whose sibling ids loop was walked
+around by `cfb.c`, which visited each entry once; zuarchive refuses the
+container as malformed, so such a workbook is now
+`zuxlsx_integrity_error` (the test in `test-cfb.R` says so). [MS-CFB] 2.6.4
+requires the tree to be a red-black tree, which a cycle is not, so the file
+is malformed by the specification and zuarchive's check was not loosened.
+
+The synthetic `encrypted-agile.xlsx` from `tools/make-ole2.R` is refused by
+both readers alike: its `EncryptionInfo` is under 4096 bytes and so belongs
+in the mini stream, and the generator puts it in regular sectors. No test
+reads that stream.
 
 ### 21f. Step 2, parsing EncryptionInfo: done, 2026-09-29
 

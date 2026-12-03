@@ -1,3 +1,20 @@
+# zuxlsx (development version)
+
+* ZIP archives and Compound Files (the container of a password-protected
+  workbook) are read through `zuarchive`, linked statically like the other
+  siblings, rather than through miniz's ZIP reader and a Compound File
+  reader of zuxlsx's own. Worksheets are still read as a stream: xlsxio
+  pulls each part a piece at a time through zuarchive's pull reader.
+
+* A password-protected workbook whose Compound File directory has sibling
+  entries that loop is now refused as damaged (`zuxlsx_integrity_error`).
+  Such a directory breaks [MS-CFB]'s tree rules; it used to be read around.
+
+* On Windows under R 4.1, a workbook path with characters outside the
+  native code page no longer opens: zuarchive opens the file with `fopen()`,
+  which takes the native encoding. R 4.2 and later use UTF-8 there and are
+  not affected.
+
 # zuxlsx 0.1.0
 
 First release. zuxlsx reads `.xlsx` workbooks without a system XML, ZIP or
