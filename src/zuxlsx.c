@@ -189,7 +189,8 @@ static int collect_sheet(const char *name, void *data) {
 typedef enum {
   OLE2_ENCRYPTED,     /* an encrypted OOXML package */
   OLE2_XLS,           /* a legacy BIFF workbook */
-  OLE2_UNKNOWN,       /* a CFB container holding neither, or unreadable */
+  OLE2_UNKNOWN,       /* a CFB container holding neither, or too short */
+  OLE2_DAMAGED,       /* a CFB container zuarchive refuses as malformed */
   OLE2_MEMORY         /* ran out of memory finding out */
 } ole2_kind_t;
 
@@ -212,7 +213,13 @@ static int file_is_cfb(const char *file) {
 
 /* Which kind of CFB container `bytes` is. A container zuarchive cannot read far
    enough into is still OLE2 -- reporting it as anything else would send the
-   caller back to the ZIP error it already saw. Both encryption streams, or
+   caller back to the ZIP error it already saw. One it refuses as malformed
+   is a damaged OLE2 container, whatever its directory might have said:
+   zuarchive checks every stream's size against the file at open, where
+   src/cfb.c classified first and checked sizes only on reading a stream,
+   so a truncated encrypted package asked for a password and then, given
+   one, was damaged all the same (Apache POI's crash-9bf3cd4b….xlsx in
+   tools/corpus). Both encryption streams, or
    it is not an encrypted package: EncryptionInfo alone appears in containers
    this reader has no business guessing about. */
 static ole2_kind_t ole2_classify(const uint8_t *bytes, size_t len) {
@@ -221,6 +228,7 @@ static ole2_kind_t ole2_classify(const uint8_t *bytes, size_t len) {
   ole2_kind_t kind = OLE2_UNKNOWN;
 
   if (st == CFB_MEMORY) return OLE2_MEMORY;
+  if (st == CFB_MALFORMED) return OLE2_DAMAGED;
   if (st != CFB_OK) return OLE2_UNKNOWN;
   if (cfb_has_stream(&c, "EncryptionInfo") == CFB_OK &&
       cfb_has_stream(&c, "EncryptedPackage") == CFB_OK) {
@@ -388,11 +396,13 @@ static const char *resolve_source(const char *file, SEXP password, SEXP holder,
   rc = read_file(file, &bytes, &len);
   if (rc <= 0) return rc < 0 ? STATUS_MEMORY : STATUS_ZIP_OPEN;
   kind = ole2_classify(bytes, len);
-  /* A password changes nothing for a legacy .xls or an unknown container,
-     and without one an encrypted package is still only reported. */
+  /* A password changes nothing for a legacy .xls, a damaged or an unknown
+     container, and without one an encrypted package is still only
+     reported. */
   if (kind != OLE2_ENCRYPTED || password == R_NilValue) {
     free(bytes);
     return kind == OLE2_MEMORY ? STATUS_MEMORY
+         : kind == OLE2_DAMAGED ? STATUS_CFB_MALFORMED
          : kind == OLE2_ENCRYPTED ? STATUS_ENCRYPTED
          : kind == OLE2_XLS ? STATUS_XLS : STATUS_OLE2;
   }

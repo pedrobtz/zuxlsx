@@ -10,6 +10,17 @@
   entries that loop is now refused as damaged (`zuxlsx_integrity_error`).
   Such a directory breaks [MS-CFB]'s tree rules; it used to be read around.
 
+* A file with the Compound File (OLE2) signature whose container cannot be
+  read -- a stream declared longer than the file, as in a truncated
+  encrypted workbook, or a header that is not a valid Compound File header
+  -- is now refused as damaged (`zuxlsx_integrity_error`), with or without
+  a password. zuarchive checks the whole container when it opens it. A
+  truncated encrypted workbook used to ask for a password
+  (`zuxlsx_encrypted_error`) and, given one, report the damage; a header
+  zuxlsx could not parse was called "some other OLE2 document"
+  (`zuxlsx_unsupported_format_error`), which remains the answer for a
+  well-formed container that is neither a workbook nor a `.xls`.
+
 # zuxlsx 0.1.0
 
 First release. zuxlsx reads `.xlsx` workbooks without a system XML, ZIP or

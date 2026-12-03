@@ -328,6 +328,18 @@ is outside the code page still opens under R 4.1 (zuarchive's design §5,
 decided by the maintainer on 2026-12-03, after this note first recorded
 the gap).
 
+A third difference is in Compound Files. zuarchive checks the whole
+container at open, every stream's declared size against the file included
+([MS-CFB] 2.6.3: a stream's size is backed by its sector chain), where
+`cfb.c` checked a stream only on reading it. A container zuarchive refuses
+is therefore damaged before it is classified: `ole2_classify()` reports it
+as `cfb_malformed` (`zuxlsx_integrity_error`), with or without a password,
+not as encrypted nor as "some other OLE2 document" (which `cfb.c`'s open
+failures, a bad header among them, used to be). The corpus file
+`poi/crash-9bf3cd4b….xlsx`, a truncated encrypted package whose
+`EncryptedPackage` stream declares 8872 bytes in an 8548-byte file, moved
+from `zuxlsx_encrypted_error` to `zuxlsx_integrity_error` with this.
+
 `mz_version()` is still called by `xlsx_info()`, from `libzukomp.a`.
 
 ---
