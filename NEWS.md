@@ -10,11 +10,6 @@
   entries that loop is now refused as damaged (`zuxlsx_integrity_error`).
   Such a directory breaks [MS-CFB]'s tree rules; it used to be read around.
 
-* On Windows under R 4.1, a workbook path with characters outside the
-  native code page no longer opens: zuarchive opens the file with `fopen()`,
-  which takes the native encoding. R 4.2 and later use UTF-8 there and are
-  not affected.
-
 # zuxlsx 0.1.0
 
 First release. zuxlsx reads `.xlsx` workbooks without a system XML, ZIP or

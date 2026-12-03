@@ -321,11 +321,12 @@ concern.
 Two differences a test could notice. A member name not flagged UTF-8 is read
 as CP437 by zuarchive, as APPNOTE says, where miniz handed back the raw
 bytes; no fixture here has such a name, and xlsxio compares part names in
-ASCII. And zuarchive's `open_path` uses `fopen()`, which takes the native
-encoding: a non-ASCII workbook path opens on Windows from R 4.2 (UTF-8
-native) but not under an older R, where miniz's `_wfopen` used to manage.
-`Depends: R (>= 4.1)` admits R 4.1 on Windows, so that is a regression
-there, recorded in NEWS.
+ASCII. Paths are not a difference: zuarchive's `open_path` takes UTF-8,
+which is what this package passes (`Rf_translateCharUTF8()`), and on
+Windows opens it with `_wfopen()`, as miniz did, so a workbook whose path
+is outside the code page still opens under R 4.1 (zuarchive's design §5,
+decided by the maintainer on 2026-12-03, after this note first recorded
+the gap).
 
 `mz_version()` is still called by `xlsx_info()`, from `libzukomp.a`.
 
@@ -2138,7 +2139,7 @@ file in `fixtures/ole2/` is now pinned in `SHA256SUMS`, which
 Both places that open the file directly, the signature check and
 `read_file()`, go through `zuxlsx_fopen_utf8()` in `src/utf8file.c`, which
 converts the UTF-8 path to UTF-16 and calls `_wfopen` on Windows as miniz
-does for the archive (#90). It is its own translation unit because
+did, and zuarchive now does, for the archive (#90). It is its own translation unit because
 `<windows.h>` and R's headers do not mix.
 
 Where it is stricter than some readers, deliberately:
