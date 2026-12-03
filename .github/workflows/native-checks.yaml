@@ -1,6 +1,7 @@
 # CRAN's after-the-fact checks on the C layer, from pedrobtz/r-actions: the
-# ones its check page lists under "Additional issues". src/agile.c, src/cfb.c
-# and src/encinfo.c parse untrusted input and hold key material, so ASan,
+# ones its check page lists under "Additional issues". src/agile.c,
+# src/archive.c and src/encinfo.c parse untrusted input or hold key material
+# (the ZIP and Compound File readers are zuarchive's, linked), so ASan,
 # valgrind and rchk matter here more than the R CMD check matrix does.
 #
 # cran-special is rcnst, rlibro and vnu. None of these runs in a locale that is

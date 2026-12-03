@@ -1,5 +1,6 @@
-# libFuzzer over this package's own hostile-input C: the CFB reader and the
-# EncryptionInfo parser (tools/fuzz/ole2_fuzz.c), from r-actions' fuzz.yml.
+# libFuzzer over this package's own hostile-input C: the EncryptionInfo
+# parser (tools/fuzz/ole2_fuzz.c), from r-actions' fuzz.yml. The Compound
+# File reader it also covered moved to zuarchive, which fuzzes it there.
 # The xlsxio path has its own structure-aware fuzzer in tools/fuzz/run, which
 # needs R to generate mutants and runs by hand (design section 18).
 #
@@ -10,11 +11,9 @@ on:
   # and the schedule checks main (r-actions README, "Pushes to main").
   pull_request:
     paths:
-      - 'src/cfb.*'
       - 'src/encinfo.*'
       - 'src/agile.h'
       - 'tools/fuzz/**'
-      - 'tests/testthat/fixtures/ole2/**'
       - '.github/workflows/fuzz.yaml'
   schedule:
     - cron: "5 4 * * 4"  # weekly, Thursdays
@@ -30,7 +29,7 @@ jobs:
     with:
       harness: tools/fuzz/ole2_fuzz.c
       sources: >-
-        src/cfb.c src/encinfo.c
+        src/encinfo.c
         .github-packages/zuxml/src/zux_expat_random.c
         .github-packages/zuxml/src/vendor/expat/xmlparse.c
         .github-packages/zuxml/src/vendor/expat/xmltok.c
@@ -43,5 +42,5 @@ jobs:
         -I.github-packages/zuxml/src
         -I.github-packages/zuxml/src/vendor/expat
         -I.github-packages/zucrypt/inst/include
-      seed-corpus: tests/testthat/fixtures/ole2
+      seed-corpus: tools/fuzz/seeds-encinfo
       max-total-time: ${{ github.event_name == 'schedule' && 900 || 120 }}

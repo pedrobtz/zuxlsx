@@ -1,43 +1,30 @@
-/* libFuzzer target for the hand-written OLE2 path: the CFB reader
- * (src/cfb.c) and the EncryptionInfo parser (src/encinfo.c), on arbitrary
- * bytes -- which is what a password-protected workbook is until both have
- * accepted it. Design section 18, #45.
+/* libFuzzer target for the EncryptionInfo parser (src/encinfo.c) on
+ * arbitrary bytes, which is what a password-protected workbook's
+ * EncryptionInfo stream is until the parser has accepted it. Design section
+ * 18, #45.
  *
- * Both files are plain C with no R, so they compile here as they are. Expat
- * comes from zuxml's vendored sources, as libzuxml.a is built from them.
- * agile.c is not here: it needs zucrypt's backend, and it only runs on what
- * these two have already accepted.
+ * The Compound File reader this harness also used to fuzz (src/cfb.c) is
+ * gone: zuxlsx reads Compound Files through zuarchive since zuarchive's
+ * Stage 8, and zuarchive fuzzes its own reader (its tools/fuzz/cfb.c). The
+ * input here is therefore the stream itself, not a container holding it.
+ *
+ * encinfo.c is plain C with no R, so it compiles here as it is. Expat comes
+ * from zuxml's vendored sources, as libzuxml.a is built from them. agile.c
+ * is not here: it needs zucrypt's backend, and it only runs on what the
+ * parser has already accepted.
  *
  * Built by .github/workflows/fuzz.yaml through r-actions' fuzz.yml. With
  * -DZUXLSX_FUZZ_STANDALONE it also builds a main() that reads each file
  * named on the command line once, for running the seeds under ASan on a
  * machine without libFuzzer. */
-#include "../../src/cfb.h"
 #include "../../src/encinfo.h"
 
 #include <stdint.h>
 #include <stdlib.h>
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  static const char *const NAMES[] = {
-    "EncryptionInfo", "EncryptedPackage", "Workbook", "Book"
-  };
-  cfb c;
-  size_t i;
-
-  if (cfb_open(&c, data, size) != CFB_OK) return 0;
-  for (i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
-    uint8_t *stream = NULL;
-    size_t len = 0;
-    cfb_has_stream(&c, NAMES[i]);
-    if (cfb_stream(&c, NAMES[i], &stream, &len) != CFB_OK) continue;
-    if (i == 0) {
-      encinfo info;
-      if (encinfo_parse(stream, len, &info) == ENCINFO_OK) encinfo_free(&info);
-    }
-    free(stream);
-  }
-  cfb_close(&c);
+  encinfo info;
+  if (encinfo_parse(data, size, &info) == ENCINFO_OK) encinfo_free(&info);
   return 0;
 }
 
