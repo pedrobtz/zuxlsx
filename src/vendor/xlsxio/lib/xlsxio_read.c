@@ -8,6 +8,14 @@
 #include <string.h>
 #include <expat.h>
 
+//zuxlsx: Expat 2.9.0 added a 64-bit line number, and later releases mark the
+//older function deprecated; zuxml may install either side of that
+#if XML_MAJOR_VERSION > 2 || (XML_MAJOR_VERSION == 2 && XML_MINOR_VERSION >= 9)
+#  define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber64(parser)
+#else
+#  define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber(parser)
+#endif
+
 #if defined(USE_MINIZ)
 #  include "miniz.h"
 #  define ZIPFILETYPE mz_zip_archive
@@ -331,7 +339,7 @@ static int expat_process_zip_file_checked (ZIPFILETYPE* zip, const XML_Char* fil
         if (XML_GetErrorCode(parser) != XML_ERROR_ABORTED || zu_parse_was_refused()) {
           checked = 1;
           if (line)
-            *line = (unsigned long)XML_GetCurrentLineNumber(parser);
+            *line = (unsigned long)ZU_LINE_NUMBER(parser);
         }
         break;
       }
@@ -1442,7 +1450,7 @@ static void sheet_error (struct data_sheet_callback_data* data, int code)
 {
   if (data->zuxlsx_error == 0) {
     data->zuxlsx_error = code;
-    data->zuxlsx_error_line = (unsigned long)XML_GetCurrentLineNumber(data->xmlparser);
+    data->zuxlsx_error_line = (unsigned long)ZU_LINE_NUMBER(data->xmlparser);
   }
 }
 
