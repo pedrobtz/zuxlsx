@@ -95,7 +95,12 @@ reported there.
       where Expat has it (2.9.0 and later), since newer releases mark the
       older function deprecated. Written for zuxlsx.
 
-Running the eleven patches in order against the pristine 0.2.36 release archive
+  0012-read-integers-without-sscanf.patch
+      Reads a 64-bit integer cell with strtoimax() rather than sscanf(),
+      whose 64-bit format on Windows is not ISO C and gives a compiler
+      warning. zuxlsx does not call the function. Written for zuxlsx.
+
+Running the twelve patches in order against the pristine 0.2.36 release archive
 reproduces src/vendor/xlsxio/ byte for byte, including line endings. No other
 modification is made to the bundled code, and it is never edited in place:
 tools/vendor/fetch re-derives it, and tools/vendor/verify checks the result.

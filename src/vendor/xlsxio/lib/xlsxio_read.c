@@ -16,6 +16,12 @@
 #  define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber(parser)
 #endif
 
+#if !defined(XML_UNICODE_WCHAR_T) && !defined(XML_UNICODE)
+#  define XML_Char_strtoimax strtoimax
+#else
+#  define XML_Char_strtoimax wcstoimax
+#endif
+
 #if defined(USE_MINIZ)
 #  include "miniz.h"
 #  define ZIPFILETYPE mz_zip_archive
@@ -2292,15 +2298,12 @@ DLL_EXPORT_XLSXIO int xlsxioread_sheet_next_cell_string (xlsxioreadersheet sheet
 DLL_EXPORT_XLSXIO int xlsxioread_sheet_next_cell_int (xlsxioreadersheet sheethandle, int64_t* pvalue)
 {
   XML_Char* result;
-  int status;
   if ((result = xlsxioread_sheet_next_cell(sheethandle)) == NULL)
     return 0;
-  if (pvalue) {
-    status = XML_Char_sscanf(result, X("%" PRIi64), pvalue);
-    if (status == EOF || status == 0)
-      *pvalue = 0;
-    //alternative: use strtoimax()
-  }
+  //zuxlsx: not sscanf(), whose 64-bit format on Windows is not ISO C; like
+  //%i, base 0 also reads hexadecimal and octal, and no number gives 0
+  if (pvalue)
+    *pvalue = (int64_t)XML_Char_strtoimax(result, NULL, 0);
   free(result);
   return 1;
 }
