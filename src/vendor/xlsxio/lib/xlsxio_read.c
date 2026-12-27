@@ -8,6 +8,20 @@
 #include <string.h>
 #include <expat.h>
 
+//zuxlsx: Expat 2.9.0 added a 64-bit line number, and later releases mark the
+//older function deprecated; zuxml may install either side of that
+#if XML_MAJOR_VERSION > 2 || (XML_MAJOR_VERSION == 2 && XML_MINOR_VERSION >= 9)
+#  define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber64(parser)
+#else
+#  define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber(parser)
+#endif
+
+#if !defined(XML_UNICODE_WCHAR_T) && !defined(XML_UNICODE)
+#  define XML_Char_strtoimax strtoimax
+#else
+#  define XML_Char_strtoimax wcstoimax
+#endif
+
 #if defined(USE_MINIZ)
 #  include "miniz.h"
 #  define ZIPFILETYPE mz_zip_archive
@@ -331,7 +345,7 @@ static int expat_process_zip_file_checked (ZIPFILETYPE* zip, const XML_Char* fil
         if (XML_GetErrorCode(parser) != XML_ERROR_ABORTED || zu_parse_was_refused()) {
           checked = 1;
           if (line)
-            *line = (unsigned long)XML_GetCurrentLineNumber(parser);
+            *line = (unsigned long)ZU_LINE_NUMBER(parser);
         }
         break;
       }
@@ -1442,7 +1456,7 @@ static void sheet_error (struct data_sheet_callback_data* data, int code)
 {
   if (data->zuxlsx_error == 0) {
     data->zuxlsx_error = code;
-    data->zuxlsx_error_line = (unsigned long)XML_GetCurrentLineNumber(data->xmlparser);
+    data->zuxlsx_error_line = (unsigned long)ZU_LINE_NUMBER(data->xmlparser);
   }
 }
 
@@ -2284,15 +2298,12 @@ DLL_EXPORT_XLSXIO int xlsxioread_sheet_next_cell_string (xlsxioreadersheet sheet
 DLL_EXPORT_XLSXIO int xlsxioread_sheet_next_cell_int (xlsxioreadersheet sheethandle, int64_t* pvalue)
 {
   XML_Char* result;
-  int status;
   if ((result = xlsxioread_sheet_next_cell(sheethandle)) == NULL)
     return 0;
-  if (pvalue) {
-    status = XML_Char_sscanf(result, X("%" PRIi64), pvalue);
-    if (status == EOF || status == 0)
-      *pvalue = 0;
-    //alternative: use strtoimax()
-  }
+  //zuxlsx: not sscanf(), whose 64-bit format on Windows is not ISO C; like
+  //%i, base 0 also reads hexadecimal and octal, and no number gives 0
+  if (pvalue)
+    *pvalue = (int64_t)XML_Char_strtoimax(result, NULL, 0);
   free(result);
   return 1;
 }

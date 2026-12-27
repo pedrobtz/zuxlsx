@@ -1,0 +1,45 @@
+Ask Expat for the line of an error through the 64-bit function.
+
+Expat 2.9.0 added XML_GetCurrentLineNumber64(), and the release zuxml 0.1.1
+carries marks XML_GetCurrentLineNumber() deprecated, so both calls patches
+0008 and 0009 added gave a compiler warning, which R CMD check reports as
+one of its own. The older function is still used before 2.9.0, where the new
+one does not exist: LinkingTo names no minimum zuxml version.
+
+Written for zuxlsx. None of it is upstream.
+
+--- a/lib/xlsxio_read.c
++++ b/lib/xlsxio_read.c
+@@ -7,6 +7,14 @@
+ #include <inttypes.h>
+ #include <string.h>
+ #include <expat.h>
++
++//zuxlsx: Expat 2.9.0 added a 64-bit line number, and later releases mark the
++//older function deprecated; zuxml may install either side of that
++#if XML_MAJOR_VERSION > 2 || (XML_MAJOR_VERSION == 2 && XML_MINOR_VERSION >= 9)
++#  define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber64(parser)
++#else
++#  define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber(parser)
++#endif
+ 
+ #if defined(USE_MINIZ)
+ #  include "miniz.h"
+@@ -331,7 +339,7 @@
+         if (XML_GetErrorCode(parser) != XML_ERROR_ABORTED || zu_parse_was_refused()) {
+           checked = 1;
+           if (line)
+-            *line = (unsigned long)XML_GetCurrentLineNumber(parser);
++            *line = (unsigned long)ZU_LINE_NUMBER(parser);
+         }
+         break;
+       }
+@@ -1442,7 +1450,7 @@
+ {
+   if (data->zuxlsx_error == 0) {
+     data->zuxlsx_error = code;
+-    data->zuxlsx_error_line = (unsigned long)XML_GetCurrentLineNumber(data->xmlparser);
++    data->zuxlsx_error_line = (unsigned long)ZU_LINE_NUMBER(data->xmlparser);
+   }
+ }
+ 

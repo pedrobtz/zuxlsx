@@ -37,6 +37,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Expat 2.9.0 added a 64-bit line number, and later releases mark the older
+   function deprecated. zuxml's header matches its archive, so the version it
+   declares says which one is there. */
+#if XML_MAJOR_VERSION > 2 || (XML_MAJOR_VERSION == 2 && XML_MINOR_VERSION >= 9)
+#define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber64(parser)
+#else
+#define ZU_LINE_NUMBER(parser) XML_GetCurrentLineNumber(parser)
+#endif
+
 /* Status strings, matched by name in R/conditions.R. Kept as strings rather
    than an enum crossing the boundary so that adding one cannot silently
    renumber the others. */
@@ -535,7 +544,7 @@ static int check_part(mz_zip_archive *zip, mz_uint32 index, int *line) {
     }
     got = mz_zip_reader_extract_iter_read(it, chunk, 65536);
     if (XML_ParseBuffer(parser, (int)got, got == 0) == XML_STATUS_ERROR) {
-      *line = (int)XML_GetCurrentLineNumber(parser);
+      *line = (int)ZU_LINE_NUMBER(parser);
       bad = 1;
       break;
     }
