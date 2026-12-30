@@ -1,7 +1,8 @@
 Add a zuarchive ZIP backend to the xlsxio reader.
 
 zuxlsx reads ZIP through zuarchive's C interface (zuarchive.h, linked from
-libzuarchive.a), the zu* family's container layer, rather than through
+libzukomp.a, where the archive layer lives since zuarchive merged into
+zukomp, zukomp#211), the zu* family's container layer, rather than through
 miniz's archive API directly (zuarchive's design section 3, its roadmap
 Stage 8). This patch adds USE_ZUARCHIVE beside 0001's USE_MINIZ and leaves
 that backend, and upstream's, untouched; src/Makevars.in now defines
@@ -51,7 +52,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
 -#if defined(USE_MINIZ)
 +#if defined(USE_ZUARCHIVE)
 +#  include <zuarchive.h>
-+//zuxlsx: the archive is zuarchive's (libzuarchive.a), and a member is read
++//zuxlsx: the archive is zukomp's archive layer (libzukomp.a), and a member is read
 +//by pulling pieces from it, so the parser can be suspended between rows as
 +//with miniz's extraction iterator
 +typedef struct zu_zip_member {

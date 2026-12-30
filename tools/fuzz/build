@@ -9,11 +9,11 @@
 #
 # The defines and include paths are the ones src/Makevars.in uses, because a
 # harness built differently from the package is testing something else. The
-# three static archives come from the installed siblings, resolved the way
-# configure resolves them. libzuarchive.a is the ZIP reader xlsxio pulls
-# members through (patch 0011); it was not built with the sanitizers, so
-# only this side of zuar_member_read() is instrumented. zuarchive fuzzes its
-# own readers.
+# two static archives come from the installed siblings, resolved the way
+# configure resolves them. libzukomp.a holds the ZIP reader xlsxio pulls
+# members through (patch 0011; zuarchive's C interface, zukomp's since
+# zukomp#211); it was not built with the sanitizers, so only this side of
+# zuar_member_read() is instrumented. zukomp fuzzes its own readers.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -29,13 +29,10 @@ inc_dir() {
 
 ZUXML_LIB=$(lib_dir zuxml)
 ZUKOMP_LIB=$(lib_dir zukomp)
-ZUARCHIVE_LIB=$(lib_dir zuarchive)
 ZUXML_INC=$(inc_dir zuxml)
 ZUKOMP_INC=$(inc_dir zukomp)
-ZUARCHIVE_INC=$(inc_dir zuarchive)
 
-for pair in "$ZUXML_LIB/libzuxml.a" "$ZUARCHIVE_LIB/libzuarchive.a" \
-    "$ZUKOMP_LIB/libzukomp.a"; do
+for pair in "$ZUXML_LIB/libzuxml.a" "$ZUKOMP_LIB/libzukomp.a"; do
     if [ ! -f "$pair" ]; then
         echo "missing $pair -- install the siblings from GitHub first" >&2
         exit 1
@@ -48,12 +45,11 @@ set -x
 cc -g -O1 $SAN \
     -DBUILD_XLSXIO -DUSE_ZUARCHIVE -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES \
     -Isrc/vendor/xlsxio/include -Isrc/vendor/xlsxio/lib \
-    -I"$ZUXML_INC" -I"$ZUKOMP_INC" -I"$ZUARCHIVE_INC" \
+    -I"$ZUXML_INC" -I"$ZUKOMP_INC" \
     -o tools/fuzz/harness \
     tools/fuzz/harness.c \
     src/vendor/xlsxio/lib/xlsxio_read.c \
     src/vendor/xlsxio/lib/xlsxio_read_sharedstrings.c \
     src/archive.c \
-    "$ZUXML_LIB/libzuxml.a" "$ZUARCHIVE_LIB/libzuarchive.a" \
-    "$ZUKOMP_LIB/libzukomp.a" \
+    "$ZUXML_LIB/libzuxml.a" "$ZUKOMP_LIB/libzukomp.a" \
     "$@"

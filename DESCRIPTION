@@ -9,10 +9,10 @@ Authors@R: c(
 Description: Reads spreadsheet data from XLSX workbooks using a bundled
     copy of the 'xlsxio' reader (<https://github.com/brechtsanders/xlsxio>),
     so that no system XML or ZIP library is required. The 'Expat' parser,
-    the ZIP and Compound File readers of 'zuarchive' (over 'miniz' from
-    'zukomp') and the 'TF-PSA-Crypto' cryptography used to open
-    password-protected workbooks are linked statically at install time from
-    the 'zuxml', 'zuarchive', 'zukomp' and 'zucrypt' packages, which means
+    the ZIP and Compound File readers and 'miniz' of 'zukomp' and the
+    'TF-PSA-Crypto' cryptography used to open password-protected workbooks
+    are linked statically at install time from the 'zuxml', 'zukomp' and
+    'zucrypt' packages, which means
     there is no run-time dependency on any of them. Worksheet XML is parsed
     as a stream rather than loaded whole; the shared-string table and the cells being
     returned are held, and a password-protected workbook is decrypted into
@@ -28,7 +28,6 @@ Encoding: UTF-8
 Language: en-GB
 Roxygen: list(markdown = TRUE)
 LinkingTo: 
-    zuarchive,
     zucrypt,
     zukomp,
     zuxml
@@ -37,7 +36,6 @@ Suggests:
     withr,
     zucrypt
 Remotes:
-    pedrobtz/zuarchive,
     pedrobtz/zukomp
 Config/testthat/edition: 3
 Config/Needs/website: 

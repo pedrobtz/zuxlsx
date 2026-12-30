@@ -10,7 +10,7 @@
 
 #if defined(USE_ZUARCHIVE)
 #  include <zuarchive.h>
-//zuxlsx: the archive is zuarchive's (libzuarchive.a), and a member is read
+//zuxlsx: the archive is zukomp's archive layer (libzukomp.a), and a member is read
 //by pulling pieces from it, so the parser can be suspended between rows as
 //with miniz's extraction iterator
 typedef struct zu_zip_member {

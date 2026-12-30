@@ -1,6 +1,6 @@
 # The LinkingTo wiring: <expat.h>, <zuarchive.h>, <miniz.h> and <zucrypt.h>
-# found through LinkingTo, libzuxml.a, libzuarchive.a, libzukomp.a and
-# libzucrypt.a found by ./configure and linked in. None of it is
+# found through LinkingTo (zuarchive.h is zukomp's), libzuxml.a, libzukomp.a
+# and libzucrypt.a found by ./configure and linked in. None of it is
 # visible from R except by calling something that cannot work without it.
 
 test_that("the native libraries are the ones we linked", {
@@ -23,7 +23,7 @@ test_that("the native libraries are the ones we linked", {
 })
 
 test_that("a workbook's sheets can be listed", {
-  # Everything at once: zuarchive opens the ZIP over miniz, finds
+  # Everything at once: zukomp's archive layer opens the ZIP over miniz, finds
   # xl/workbook.xml and inflates it; Expat parses it; xlsxio walks the
   # result. If any archive is missing this does not reach an assertion.
   sheets <- xlsx_sheets(test_path("sheets", "utf8-sheet-names.xlsx"))

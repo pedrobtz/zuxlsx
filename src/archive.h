@@ -1,5 +1,6 @@
 /* ZIP and Compound File access, through zuarchive's C interface
- * (<zuarchive.h>, linked from libzuarchive.a with no Imports). Design
+ * (<zuarchive.h>, zukomp's archive layer since zuarchive merged into it,
+ * linked from libzukomp.a with no Imports). Design
  * section 5 and 21c.
  *
  * zuarchive reads the containers: the ZIP central directory and members
