@@ -157,16 +157,17 @@ which zuarchive drives. Neither library's own tests,
 utilities or build systems are involved.
 
 -------------------------------------------------------------------------------
-zuarchive (linked, not bundled)
+zukomp's archive layer, formerly zuarchive (linked, not bundled)
 -------------------------------------------------------------------------------
 
-zuxlsx links libzuarchive.a from zuarchive statically at install time: its
-ZIP and Compound File readers, through which every workbook and every
-encrypted file is read. zuarchive is Copyright 2026 the zuarchive authors,
-the same holder as this package, under the same MIT licence, so no further
-notice is needed. Its Compound File reader is adapted from the src/cfb.c this
-package used to carry. Its ZIP reader calls the miniz above, from
-libzukomp.a; zuarchive bundles no copy of its own.
+zuxlsx links zukomp's archive layer statically at install time, from the
+same libzukomp.a as the miniz above: its ZIP and Compound File readers
+(zuarchive's C interface, zuarchive.h), through which every workbook and
+every encrypted file is read. zuarchive merged into zukomp (zukomp#211). The
+archive layer is Copyright 2026 the zuarchive authors, the same holder as
+this package, under the same MIT licence, so no further notice is needed.
+Its Compound File reader is adapted from the src/cfb.c this package used to
+carry. Its ZIP reader calls the miniz above; libzukomp.a holds one copy.
 
 -------------------------------------------------------------------------------
 TF-PSA-Crypto (linked, not bundled)

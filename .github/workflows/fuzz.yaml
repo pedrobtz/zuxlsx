@@ -1,6 +1,7 @@
 # libFuzzer over this package's own hostile-input C: the EncryptionInfo
 # parser (tools/fuzz/ole2_fuzz.c), from r-actions' fuzz.yml. The Compound
-# File reader it also covered moved to zuarchive, which fuzzes it there.
+# File reader it also covered moved to zuarchive, now zukomp's archive
+# layer, which fuzzes it there (fuzz/zuar/cfb.c).
 # The xlsxio path has its own structure-aware fuzzer in tools/fuzz/run, which
 # needs R to generate mutants and runs by hand (design section 18).
 #

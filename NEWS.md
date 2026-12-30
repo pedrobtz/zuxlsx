@@ -1,10 +1,12 @@
 # zuxlsx (development version)
 
 * ZIP archives and Compound Files (the container of a password-protected
-  workbook) are read through `zuarchive`, linked statically like the other
-  siblings, rather than through miniz's ZIP reader and a Compound File
-  reader of zuxlsx's own. Worksheets are still read as a stream: xlsxio
-  pulls each part a piece at a time through zuarchive's pull reader.
+  workbook) are read through zukomp's archive layer (formerly the
+  `zuarchive` package, which merged into zukomp), linked statically from
+  `libzukomp.a` like the other siblings, rather than through miniz's ZIP
+  reader and a Compound File reader of zuxlsx's own. Worksheets are still
+  read as a stream: xlsxio pulls each part a piece at a time through the
+  archive layer's pull reader.
 
 * A password-protected workbook whose Compound File directory has sibling
   entries that loop is now refused as damaged (`zuxlsx_integrity_error`).
@@ -14,7 +16,7 @@
   read -- a stream declared longer than the file, as in a truncated
   encrypted workbook, or a header that is not a valid Compound File header
   -- is now refused as damaged (`zuxlsx_integrity_error`), with or without
-  a password. zuarchive checks the whole container when it opens it. A
+  a password. zukomp checks the whole container when it opens it. A
   truncated encrypted workbook used to ask for a password
   (`zuxlsx_encrypted_error`) and, given one, report the damage; a header
   zuxlsx could not parse was called "some other OLE2 document"

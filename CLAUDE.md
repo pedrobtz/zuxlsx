@@ -18,11 +18,13 @@ sessions do not load the plugin and run without them.
 
 `zuxlsx` is an R package for **reading `.xlsx` workbooks** with no system
 XML or ZIP dependency, built on the sibling `zu*` packages: `zuxml`
-(Expat-backed XML), `zuarchive` (the ZIP and Compound File readers, over
-`zukomp`'s miniz and codecs), `zukomp` and `zucrypt` (TF-PSA-Crypto, for
-decrypting password-protected workbooks), with vendored `xlsxio` supplying
-the OOXML logic. ZIP and Compound Files go through zuarchive from
-2026-12-03 (zuarchive's roadmap Stage 8; design §5 and §21e status notes).
+(Expat-backed XML), `zukomp` (miniz, the codecs, and the ZIP and Compound
+File readers of its archive layer, `zuarchive.h`) and `zucrypt`
+(TF-PSA-Crypto, for decrypting password-protected workbooks), with vendored
+`xlsxio` supplying the OOXML logic. ZIP and Compound Files go through the
+archive layer from 2026-12-03 (zuarchive's roadmap Stage 8; design §5 and
+§21e status notes). zuarchive was its own package until it merged into
+zukomp (pedrobtz/zukomp#211); its C interface kept its names.
 
 Out of scope or not done: writing workbooks, `.xlsb`, standard (Office
 2007) and extensible encryption, evaluating formulas (the cached value is
@@ -54,10 +56,10 @@ are what the roadmap's closing review is about.
 `CRAN-SUBMISSION`); `Stage 10 — CRAN release` (#61) stays open until it is
 accepted. What remained before submission is in
 [.agents/release-checklist.md](.agents/release-checklist.md). The reading API
-of design §12 is implemented. The move to zuarchive (branch
-`zuarchive-backend`, a draft pull request) brings back
-`Remotes: pedrobtz/zuarchive, pedrobtz/zukomp` until zuarchive is on CRAN,
-and stays a draft until then. About 1,500 expectations pass, shuffled, in UTF-8, C and Latin-1
+of design §12 is implemented. The move to the archive layer
+(branch `zuarchive-backend`, a draft pull request) brings back
+`Remotes: pedrobtz/zukomp` until a zukomp with the layer is released, and
+stays a draft until then. About 1,500 expectations pass, shuffled, in UTF-8, C and Latin-1
 locales, and `R CMD check --as-cran` against the CRAN siblings gives only
 the "New submission" NOTE. The whole-package review of 2026-10-28 is filed
 as issues labelled `review`.
@@ -196,16 +198,18 @@ The build:
   `SystemRequirements: GNU make`, and an `Imports:` entry would add a
   runtime dependency that nothing needs, since the archives are linked
   statically.
-- `DESCRIPTION` has `LinkingTo: zuarchive, zucrypt, zukomp, zuxml` and
-  **no `Imports:`**, which is what design §3 asks for.
-- **`Remotes:` is back for zuarchive.** zuxml, zukomp and zucrypt reached
-  CRAN in October 2026 (0.1.0 each). zuarchive has not, and its pull
-  reader needs zukomp from GitHub too, so `Remotes: pedrobtz/zuarchive,
-  pedrobtz/zukomp` stays until both are on CRAN, and this branch is not
-  merged before that.
-- `configure` resolves four archives, linked in this order: `libzuxml.a`,
-  `libzuarchive.a`, `libzukomp.a`, `libzucrypt.a`. `libzuarchive.a` comes
-  before `libzukomp.a` because it calls zukomp's miniz and codecs.
+- `DESCRIPTION` has `LinkingTo: zucrypt, zukomp, zuxml` and **no
+  `Imports:`**, which is what design §3 asks for. `<zuarchive.h>` comes off
+  zukomp's include path.
+- **`Remotes:` is back for zukomp.** zuxml, zukomp and zucrypt reached CRAN
+  in October 2026 (0.1.0 each), but the archive layer and its pull reader
+  are only on zukomp's `main`, so `Remotes: pedrobtz/zukomp` stays until a
+  zukomp release carries them, and this branch is not merged before that.
+- `configure` resolves three archives, linked in this order: `libzuxml.a`,
+  `libzukomp.a`, `libzucrypt.a`. `libzukomp.a` holds the archive layer
+  together with the miniz and codecs it calls, so there is no second
+  archive to order; zukomp's `tools/zuarchivelink` is the minimal consumer
+  of the same shape.
 - `src/Makevars` is generated and `.gitignore`d. `cleanup` removes it.
 
 The native layer is [src/zuxlsx.c](src/zuxlsx.c) (every `.Call` entry point,
@@ -213,7 +217,7 @@ the cell reader and the column builders in one translation unit), plus
 [src/init.c](src/init.c) for registration and the zucrypt backend's lifetime
 (`zuc_init()` on load, `zuc_shutdown()` on unload), [src/agile.c](src/agile.c),
 the decryption core, [src/archive.c](src/archive.c), which opens an archive
-through zuarchive, finds an OOXML part by name the way OPC compares names,
+through zukomp's archive layer, finds an OOXML part by name the way OPC compares names,
 and reads Compound File streams (which also decides what kind of OLE2 file a
 file is), [src/encinfo.c](src/encinfo.c), which parses `EncryptionInfo`, and
 [src/utf8file.c](src/utf8file.c), which opens a UTF-8 path with `_wfopen` on
@@ -432,7 +436,7 @@ Shared `pedrobtz/r-actions` workflows:
 - [fuzz.yaml](.github/workflows/fuzz.yaml): libFuzzer over the
   `EncryptionInfo` parser (`tools/fuzz/ole2_fuzz.c`, seeds in
   `tools/fuzz/seeds-encinfo/`), weekly as well; the Compound File reader is
-  zuarchive's and fuzzed there. Expat is compiled from zuxml's vendored
+  zukomp's and fuzzed there. Expat is compiled from zuxml's vendored
   sources. The xlsxio path's
   structure-aware fuzzer, `tools/fuzz/run`, needs R to generate mutants and
   runs by hand (design §18).

@@ -17,8 +17,9 @@ parser, run by `.github/workflows/fuzz.yaml`. Its seeds, in
 `seeds-encinfo/`, are the `EncryptionInfo` streams of the two readable
 encrypted workbooks in `tests/testthat/fixtures/ole2/`, read out with
 `zuarchive::archive_read(archive_open(path), "Root Entry/EncryptionInfo")`
-(2026-12-03). The Compound File reader it once fuzzed as well is
-zuarchive's now, and fuzzed there.
+(2026-12-03; the same call is `zukomp::` since zuarchive merged into zukomp).
+The Compound File reader it once fuzzed as well is zukomp's now, and fuzzed
+there (`fuzz/zuar/cfb.c`).
 
 ## Why a separate harness rather than the package's own tests
 

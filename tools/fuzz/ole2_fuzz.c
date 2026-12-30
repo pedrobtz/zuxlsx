@@ -4,8 +4,9 @@
  * 18, #45.
  *
  * The Compound File reader this harness also used to fuzz (src/cfb.c) is
- * gone: zuxlsx reads Compound Files through zuarchive since zuarchive's
- * Stage 8, and zuarchive fuzzes its own reader (its tools/fuzz/cfb.c). The
+ * gone: zuxlsx reads Compound Files through zuarchive's C interface since
+ * zuarchive's Stage 8, now zukomp's archive layer, and zukomp fuzzes that
+ * reader (its fuzz/zuar/cfb.c). The
  * input here is therefore the stream itself, not a container holding it.
  *
  * encinfo.c is plain C with no R, so it compiles here as it is. Expat comes

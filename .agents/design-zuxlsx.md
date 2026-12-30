@@ -204,7 +204,9 @@ to `lib/`, so it is right for either convention.
 `DESCRIPTION` pins neither package to a branch. `Remotes:` named all three
 sibling repositories until they reached CRAN (zukomp, zucrypt and zuxml 0.1.0,
 October 2026); it was dropped for the CRAN submission, and the siblings now
-resolve from CRAN.
+resolve from CRAN. The move to the archive layer (section 5's status notes)
+brings back `Remotes: pedrobtz/zukomp`, because the layer is on zukomp's
+`main` and not yet in a CRAN release.
 
 zucrypt's archive is the third, `<pkg>/lib/libzucrypt.a` with `zucrypt.h`,
 resolved the same way (section 21d).
@@ -295,8 +297,8 @@ through the existing `done` test.
 
 ### Status, 2026-12-03: through zuarchive, not miniz directly
 
-ZIP is read through zuarchive's C interface (`LinkingTo: zuarchive`,
-`libzuarchive.a` linked before `libzukomp.a`), zuarchive's roadmap Stage 8.
+ZIP is read through zuarchive's C interface, zuarchive's roadmap Stage 8.
+That interface is now zukomp's: see the update below for how it links.
 Patch `0011-zuarchive-zip-backend` adds a `USE_ZUARCHIVE` backend beside
 0001's, and `src/Makevars.in` defines it instead of `USE_MINIZ`; 0001 stays
 in the file, unused, so the patch series still replays.
@@ -341,6 +343,22 @@ failures, a bad header among them, used to be). The corpus file
 from `zuxlsx_encrypted_error` to `zuxlsx_integrity_error` with this.
 
 `mz_version()` is still called by `xlsx_info()`, from `libzukomp.a`.
+
+### Update, 2026-12-30: the archive layer is zukomp's
+
+zuarchive merged into zukomp (pedrobtz/zukomp#211); its repository is
+archived and it is off r-universe. Its C interface came across unchanged:
+`zuarchive.h`, the `zuar_*` functions, `zuarchive_static_api()` and
+`ZUARCHIVE_ABI_VERSION` 1, now installed by zukomp beside `miniz.h`. The
+objects are in `libzukomp.a` with the miniz and codecs they call, so there
+is no second archive, and the registered table is under the name `zukomp`.
+zuxlsx therefore has `LinkingTo: zucrypt, zukomp, zuxml`, `Remotes:
+pedrobtz/zukomp`, and `configure` resolves three archives, linked as
+`libzuxml.a`, `libzukomp.a`, `libzucrypt.a`. zukomp's
+`tools/zuarchivelink` is the minimal consumer of the same shape. Patch
+0011 and `USE_ZUARCHIVE` keep their names, since they name the interface,
+not the package. Everything else in the notes above holds, with "zuarchive"
+read as zukomp's archive layer.
 
 ---
 
@@ -2194,7 +2212,8 @@ with no report. The proper fuzzer is #45's.
 
 **Update, 2026-12-03: replaced by zuarchive's reader.** `src/cfb.c` is gone.
 zuarchive's Compound File reader is adapted from it, keeps every rule
-above, and is fuzzed and tested in zuarchive (its roadmap Stage 4).
+above, and is fuzzed and tested in zuarchive (its roadmap Stage 4), now
+zukomp's archive layer (section 5's update of 2026-12-30).
 `src/archive.c` keeps the `cfb_open()` / `cfb_has_stream()` /
 `cfb_stream()` interface over it. zuarchive names a stream by its path from
 the root entry and compares it exactly; `find_at_root()` in `archive.c`
