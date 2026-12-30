@@ -17,7 +17,7 @@
 #   BUILD_XLSXIO   xlsxio builds its own sources rather than consuming an
 #                  installed libxlsxio
 #   USE_ZUARCHIVE  selects the ZIP backend added by
-#                  tools/patches/xlsxio/0011-zuarchive-zip-backend.patch:
+#                  tools/patches/xlsxio/0013-zuarchive-zip-backend.patch:
 #                  ZIP through zuarchive's C interface (libzukomp.a),
 #                  in place of 0001's miniz backend, which stays in the
 #                  patched source unused

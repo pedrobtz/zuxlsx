@@ -466,7 +466,7 @@ Sanders), **reader only** (`xlsxio_read.c`, `xlsxio_read_sharedstrings.c`,
 headers, `LICENSE.txt`). The writer is not bundled; writing is out of scope
 (§21). Upstream CRLF line endings are kept deliberately.
 
-[tools/patches/xlsxio/](tools/patches/xlsxio/) holds **eleven patches**, applied
+[tools/patches/xlsxio/](tools/patches/xlsxio/) holds **thirteen patches**, applied
 in order, reproducing the committed copy byte for byte from the pristine
 0.2.36 tarball:
 
@@ -497,7 +497,13 @@ in order, reproducing the committed copy byte for byte from the pristine
   rather than loaded as far as the damage.
 - `0010-refuse-doctype`: every parser xlsxio creates refuses a DOCTYPE,
   which no workbook part carries.
-- `0011-zuarchive-zip-backend`: a `USE_ZUARCHIVE` backend beside 0001's,
+- `0011-expat-64-bit-line-number`: uses `XML_GetCurrentLineNumber64()` from
+  Expat 2.9.0 on; zuxml 0.1.1's Expat deprecates the older function, and the
+  compiler warning failed R CMD check.
+- `0012-read-integers-without-sscanf`: `strtoimax()` in
+  `xlsxioread_sheet_next_cell_int()`, which zuxlsx never calls; the `I64`
+  format it used on Windows failed R CMD check under R 4.1.
+- `0013-zuarchive-zip-backend`: a `USE_ZUARCHIVE` backend beside 0001's,
   which `src/Makevars.in` now defines instead of `USE_MINIZ`. Members are
   opened with `zuar_archive_member_open()` and pulled with
   `zuar_member_read()` a piece at a time as Expat asks; the end of a member

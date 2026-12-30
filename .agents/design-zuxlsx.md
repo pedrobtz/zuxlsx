@@ -299,7 +299,7 @@ through the existing `done` test.
 
 ZIP is read through zuarchive's C interface, zuarchive's roadmap Stage 8.
 That interface is now zukomp's: see the update below for how it links.
-Patch `0011-zuarchive-zip-backend` adds a `USE_ZUARCHIVE` backend beside
+Patch `0013-zuarchive-zip-backend` adds a `USE_ZUARCHIVE` backend beside
 0001's, and `src/Makevars.in` defines it instead of `USE_MINIZ`; 0001 stays
 in the file, unused, so the patch series still replays.
 

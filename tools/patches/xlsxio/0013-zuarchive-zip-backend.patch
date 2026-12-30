@@ -45,9 +45,9 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
 
 --- a/lib/xlsxio_read.c
 +++ b/lib/xlsxio_read.c
-@@ -8,7 +8,23 @@
- #include <string.h>
- #include <expat.h>
+@@ -22,7 +22,23 @@
+ #  define XML_Char_strtoimax wcstoimax
+ #endif
  
 -#if defined(USE_MINIZ)
 +#if defined(USE_ZUARCHIVE)
@@ -70,7 +70,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
  #  include "miniz.h"
  #  define ZIPFILETYPE mz_zip_archive
  #  define ZIPFILEENTRYTYPE mz_zip_reader_extract_iter_state
-@@ -68,7 +84,72 @@
+@@ -82,7 +98,72 @@
  
  #if !defined(XML_UNICODE_WCHAR_T) && !defined(XML_UNICODE)
  
@@ -144,7 +144,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
  /* zuxlsx: locate an archive member by part name, tolerating the spellings
     real producers actually use.
  
-@@ -133,7 +214,10 @@
+@@ -147,7 +228,10 @@
  {
    if (!filename || !*filename)
      return NULL;
@@ -156,7 +156,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
    mz_uint32 file_index;
    (void)flags;
    if (!zu_locate_member(archive, filename, &file_index))
-@@ -191,7 +275,10 @@
+@@ -205,7 +289,10 @@
      return NULL;
    if ((s = chardupXML_Char(filename)) == NULL)
      return NULL;
@@ -168,7 +168,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
    mz_uint32 file_index;
    (void)flags;
    if (!zu_locate_member(archive, s, &file_index))
-@@ -297,8 +384,10 @@
+@@ -311,8 +398,10 @@
    ZIPFILEENTRYTYPE* zipfile;
    XML_Parser parser;
    void* buf;
@@ -180,7 +180,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
  #elif defined(USE_MINIZIP)
    int buflen;
  #else
-@@ -318,8 +407,11 @@
+@@ -332,8 +421,11 @@
      *xmlparser = parser;
    zu_parse_push(parser);
    buf = XML_GetBuffer(parser, PARSE_BUFFER_SIZE);
@@ -193,7 +193,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
        buflen = mz_zip_reader_extract_iter_read(zipfile, buf, PARSE_BUFFER_SIZE);
  #elif defined(USE_MINIZIP)
      while (buf && (buflen = unzReadCurrentFile(zip, buf, PARSE_BUFFER_SIZE)) >= 0) {
-@@ -345,7 +437,10 @@
+@@ -359,7 +451,10 @@
      }
    zu_parse_pop();
    XML_ParserFree(parser);
@@ -205,7 +205,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
    if (!mz_zip_reader_extract_iter_free(zipfile) && checked == 0)
      checked = 2;
  #elif defined(USE_MINIZIP)
-@@ -392,7 +487,9 @@
+@@ -406,7 +501,9 @@
    if (status == XML_STATUS_ERROR && XML_GetErrorCode(xmlparser) != XML_ERROR_NOT_SUSPENDED)
      return status;
    void* buf;
@@ -216,7 +216,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
    size_t buflen;
  #elif defined(USE_MINIZIP)
    int buflen;
-@@ -401,8 +498,11 @@
+@@ -415,8 +512,11 @@
  #endif
    int done;
    buf = XML_GetBuffer(xmlparser, PARSE_BUFFER_SIZE);
@@ -229,7 +229,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
      buflen = mz_zip_reader_extract_iter_read(zipfile, buf, PARSE_BUFFER_SIZE);
  #elif defined(USE_MINIZIP)
    while (buf && (buflen = unzReadCurrentFile(zipfile, buf, PARSE_BUFFER_SIZE)) >= 0) {
-@@ -569,7 +669,12 @@
+@@ -583,7 +683,12 @@
  {
    xlsxioreader result;
    if ((result = (xlsxioreader)calloc(1, sizeof(struct xlsxio_read_struct))) != NULL) {
@@ -243,7 +243,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
      if ((result->zip = (ZIPFILETYPE*)calloc(1, sizeof(ZIPFILETYPE))) == NULL || !mz_zip_reader_init_file(result->zip, filename, 0)) {
        free(result->zip);
        free(result);
-@@ -663,7 +768,12 @@
+@@ -677,7 +782,12 @@
  {
    xlsxioreader result;
    if ((result = (xlsxioreader)calloc(1, sizeof(struct xlsxio_read_struct))) != NULL) {
@@ -257,7 +257,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
      if ((result->zip_file = fdopen(filehandle, "rb")) == NULL || (result->zip = (ZIPFILETYPE*)calloc(1, sizeof(ZIPFILETYPE))) == NULL || !mz_zip_reader_init_cfile(result->zip, result->zip_file, 0, 0)) {
        if (result->zip_file)
          fclose(result->zip_file);
-@@ -810,10 +920,21 @@
+@@ -824,10 +934,21 @@
  DLL_EXPORT_XLSXIO xlsxioreader xlsxioread_open_memory (void* data, uint64_t datalen, int freedata)
  {
    xlsxioreader result;
@@ -280,7 +280,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
      if ((result->zip = (ZIPFILETYPE*)calloc(1, sizeof(ZIPFILETYPE))) == NULL || !mz_zip_reader_init_mem(result->zip, data, datalen, 0)) {
        if (freedata)
          free(data);
-@@ -864,7 +985,11 @@
+@@ -878,7 +999,11 @@
  {
    if (handle) {
      //note: no need to call zip_source_free() after successful use in zip_open_from_source()
@@ -293,7 +293,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
      mz_zip_reader_end(handle->zip);
      free(handle->zip);
      if (handle->zip_file)
-@@ -916,7 +1041,17 @@
+@@ -930,7 +1055,17 @@
          XML_Char* filename;
          size_t filenamelen;
          size_t extensionlen = XML_Char_len(extension);
@@ -312,7 +312,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
          mz_uint i;
          mz_uint zipnumfiles = mz_zip_reader_get_num_files(data->zip);
          for (i = 0; i < zipnumfiles; i++) {
-@@ -1863,8 +1998,14 @@
+@@ -1877,8 +2012,14 @@
    result = sheethandle->processcallbackdata.zuxlsx_error;
    if (line)
      *line = sheethandle->processcallbackdata.zuxlsx_error_line;
@@ -328,7 +328,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
      if (!mz_zip_reader_extract_iter_free(sheethandle->zipfile) && result == XLSXIOREAD_SHEET_ERROR_NONE)
        result = XLSXIOREAD_SHEET_ERROR_ZIP;
      sheethandle->zipfile = NULL;
-@@ -2068,7 +2209,9 @@
+@@ -2082,7 +2223,9 @@
    if (sheetlisthandle->xmlparser)
      XML_ParserFree(sheetlisthandle->xmlparser);
    if (sheetlisthandle->zipfile)
@@ -339,7 +339,7 @@ Written for zuxlsx (zuarchive Stage 8). None of it is upstream.
      mz_zip_reader_extract_iter_free(sheetlisthandle->zipfile);
  #elif defined(USE_MINIZIP)
      unzCloseCurrentFile(sheetlisthandle->zipfile);
-@@ -2162,7 +2305,9 @@
+@@ -2176,7 +2319,9 @@
      XML_ParserFree(sheethandle->processcallbackdata.xmlparser);
    data_sheet_callback_data_cleanup(&sheethandle->processcallbackdata);
    if (sheethandle->zipfile)
