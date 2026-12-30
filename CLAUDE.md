@@ -59,8 +59,8 @@ accepted. What remained before submission is in
 of design §12 is implemented. The move to the archive layer
 (branch `zuarchive-backend`, a draft pull request) brings back
 `Remotes: pedrobtz/zukomp` until a zukomp with the layer is released, and
-stays a draft until then. About 1,500 expectations pass, shuffled, in UTF-8, C and Latin-1
-locales, and `R CMD check --as-cran` against the CRAN siblings gives only
+stays a draft until then. About 1,500 expectations pass, shuffled, in
+UTF-8, C and Latin-1 locales, and `R CMD check --as-cran` against the CRAN siblings gives only
 the "New submission" NOTE. The whole-package review of 2026-10-28 is filed
 as issues labelled `review`.
 
@@ -217,8 +217,8 @@ the cell reader and the column builders in one translation unit), plus
 [src/init.c](src/init.c) for registration and the zucrypt backend's lifetime
 (`zuc_init()` on load, `zuc_shutdown()` on unload), [src/agile.c](src/agile.c),
 the decryption core, [src/archive.c](src/archive.c), which opens an archive
-through zukomp's archive layer, finds an OOXML part by name the way OPC compares names,
-and reads Compound File streams (which also decides what kind of OLE2 file a
+through zukomp's archive layer, finds an OOXML part by name the way OPC
+compares names, and reads Compound File streams (which also decides what kind of OLE2 file a
 file is), [src/encinfo.c](src/encinfo.c), which parses `EncryptionInfo`, and
 [src/utf8file.c](src/utf8file.c), which opens a UTF-8 path with `_wfopen` on
 Windows. None includes an R header, so they can be fuzzed outside R (#45).
