@@ -1,5 +1,6 @@
-# Reading stream contents out of a CFB container: src/cfb.c, design section
-# 21c step 1.
+# Reading stream contents out of a CFB container: zuarchive's reader, through
+# src/archive.c (which resolves a root-level stream name without regard to
+# ASCII case), design section 21c step 1.
 #
 # Two references, written independently of the C: helper-ole2.R's reader, and
 # helper-cfb.R's writer, which produces spec-shaped containers the committed
@@ -187,17 +188,21 @@ test_that("a miniFAT chain that loops, or runs off the mini stream, is malformed
   expect_identical(cfb_streams(put_u32(bytes, minifat, 0), "b")$b, streams$b)
 })
 
-test_that("sibling ids that loop are walked once, and ids out of range are malformed", {
+test_that("sibling ids that loop, or are out of range, are malformed", {
   streams <- list(first = as.raw(1:10), second = as.raw(11:20),
                   third = as.raw(21:30))
   bytes <- cfb_build(streams, 3L)
   second <- cfb_entry_offset(bytes, "second")
+  expect_identical(cfb_streams(bytes, names(streams)), streams)
 
   # second's left sibling is first (id 1), which leads back to second: a
-  # cycle. Everything is still found, exactly once.
+  # cycle. [MS-CFB] 2.6.4's red-black tree has none, so the directory is
+  # damaged. Since the container is read by zuarchive, which refuses a
+  # directory entry reached twice (its design section 5), this is an
+  # integrity error; src/cfb.c walked each entry once and read around it.
   cyclic <- put_u32(bytes, second + 0x44, 1)
-  got <- cfb_streams(cyclic, names(streams))
-  expect_identical(got, streams)
+  expect_error(cfb_streams(cyclic, names(streams)),
+               class = "zuxlsx_integrity_error")
 
   # A sibling id past the directory's end.
   expect_error(cfb_streams(put_u32(bytes, second + 0x48, 5000), "third"),

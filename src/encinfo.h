@@ -7,7 +7,7 @@
  * a key with the wrong scheme and reporting a wrong password is the failure
  * design section 21c exists to prevent.
  *
- * Plain C, no R, like cfb.c and agile.c. Nothing here decides whether a
+ * Plain C, no R, like archive.c and agile.c. Nothing here decides whether a
  * parameter is acceptable beyond parsing it: agile_decrypt() checks every
  * value, so a missing attribute is a NULL or a -1 here and malformed there.
  */

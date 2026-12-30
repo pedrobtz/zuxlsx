@@ -13,7 +13,9 @@ set -eu
 : "${R_HOME:?configure must be run by R CMD INSTALL, which sets R_HOME}"
 RSCRIPT="${R_HOME}/bin/Rscript"
 
-# Where a sibling installed its static archive.
+# Where a sibling installed its static archive. zuarchive's C interface
+# (zuarchive.h) is zukomp's since zuarchive merged into it (zukomp#211):
+# the archive layer is in libzukomp.a, beside the miniz and codecs it calls.
 #
 # zukomp and zucrypt install under R_ARCH, so on Windows the archive is in
 # lib/x64 rather than lib; zuxml still installs to a plain lib. R_ARCH is
@@ -71,5 +73,6 @@ sed \
   -e "s|@ZUCRYPT_LIB@|$(sed_escape "${ZUCRYPT_LIB}")|g" \
   src/Makevars.in > src/Makevars
 
-echo "configure: linking ${ZUXML_LIB}/libzuxml.a, ${ZUKOMP_LIB}/libzukomp.a"
-echo "configure:     and ${ZUCRYPT_LIB}/libzucrypt.a"
+echo "configure: linking ${ZUXML_LIB}/libzuxml.a,"
+echo "configure:     ${ZUKOMP_LIB}/libzukomp.a (miniz, the codecs and the archive"
+echo "configure:     layer of zuarchive.h) and ${ZUCRYPT_LIB}/libzucrypt.a"

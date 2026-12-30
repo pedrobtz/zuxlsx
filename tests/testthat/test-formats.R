@@ -4,19 +4,23 @@
 # error, an xlsb as a workbook declaring no worksheets. Neither is true, and
 # both send the reader of the message looking for a problem that is not there.
 
-test_that("an OLE2 file is reported as a format, not as a broken archive", {
-  # The eight byte compound-file signature. A real encrypted workbook carries
-  # a whole CFB structure after it; detection needs only the header, which is
-  # why this fixture can be built here rather than fetched.
+test_that("an OLE2 file is reported as OLE2, not as a broken archive", {
+  # The eight byte compound-file signature and nothing after it: the header's
+  # byte order mark and sector shift are zero, so [MS-CFB] 2.2 makes it a
+  # damaged Compound File, not a ZIP one. A well-formed container that is
+  # neither an encrypted package nor a .xls is the unsupported format
+  # (test-ole2.R, unknown-ole2.bin).
   path <- withr::local_tempfile(fileext = ".xlsx")
   writeBin(
     c(as.raw(c(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)), raw(512)),
     path
   )
 
-  expect_error(xlsx_sheets(path), class = "zuxlsx_unsupported_format_error")
-  expect_error(xlsx_cells(path), class = "zuxlsx_unsupported_format_error")
-  expect_error(xlsx_read(path), class = "zuxlsx_unsupported_format_error")
+  for (read in list(xlsx_sheets, xlsx_cells, xlsx_read)) {
+    cond <- tryCatch(read(path), error = identity)
+    expect_s3_class(cond, "zuxlsx_integrity_error")
+    expect_false(inherits(cond, "zuxlsx_zip_error"))
+  }
 })
 
 test_that("an OLE2 file is still a zuxlsx_error", {

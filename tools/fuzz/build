@@ -10,7 +10,10 @@
 # The defines and include paths are the ones src/Makevars.in uses, because a
 # harness built differently from the package is testing something else. The
 # two static archives come from the installed siblings, resolved the way
-# configure resolves them.
+# configure resolves them. libzukomp.a holds the ZIP reader xlsxio pulls
+# members through (patch 0011; zuarchive's C interface, zukomp's since
+# zukomp#211); it was not built with the sanitizers, so only this side of
+# zuar_member_read() is instrumented. zukomp fuzzes its own readers.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -40,12 +43,13 @@ SAN=${SAN:--fsanitize=address,undefined -fno-omit-frame-pointer}
 
 set -x
 cc -g -O1 $SAN \
-    -DBUILD_XLSXIO -DUSE_MINIZ -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES \
+    -DBUILD_XLSXIO -DUSE_ZUARCHIVE -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES \
     -Isrc/vendor/xlsxio/include -Isrc/vendor/xlsxio/lib \
     -I"$ZUXML_INC" -I"$ZUKOMP_INC" \
     -o tools/fuzz/harness \
     tools/fuzz/harness.c \
     src/vendor/xlsxio/lib/xlsxio_read.c \
     src/vendor/xlsxio/lib/xlsxio_read_sharedstrings.c \
+    src/archive.c \
     "$ZUXML_LIB/libzuxml.a" "$ZUKOMP_LIB/libzukomp.a" \
     "$@"
