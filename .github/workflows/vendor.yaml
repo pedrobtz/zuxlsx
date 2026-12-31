@@ -7,7 +7,9 @@ on:
   # and the schedule checks main (r-actions README, "Pushes to main").
   schedule:
     - cron: "20 4 * * 1"
+  # `labeled` so that adding `full-ci` starts the full set (ci.md, Lean PRs).
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 name: vendor.yaml
@@ -16,6 +18,10 @@ permissions: read-all
 
 jobs:
   vendor:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/vendor.yml@v1
 
   # The two committed-fixture generators reproduce what is committed, and the
