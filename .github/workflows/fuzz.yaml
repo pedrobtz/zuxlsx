@@ -8,7 +8,10 @@
 on:
   # No `push:`: a pull request already checks its merge with main,
   # and the schedule checks main (r-actions README, "Pushes to main").
+  # On a pull request, only `full-ci` runs this, once; a push does not
+  # (ci.md, Lean PRs).
   pull_request:
+    types: [labeled]
     paths:
       - 'src/cfb.*'
       - 'src/encinfo.*'
@@ -26,6 +29,10 @@ permissions: read-all
 
 jobs:
   ole2:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/fuzz.yml@v1
     with:
       harness: tools/fuzz/ole2_fuzz.c

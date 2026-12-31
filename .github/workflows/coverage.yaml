@@ -5,17 +5,10 @@
 # coverage.yml is the one r-actions call holding a write token, so it is
 # pinned to a commit with the tag in a comment rather than following @v1.
 on:
-  # No `push:`: a pull request already checks its merge with main,
-  # and the schedule checks main (r-actions README, "Pushes to main").
+  # Main only, weekly and on demand: no pull request runs coverage
+  # (maintainer, 2026-12-31).
   schedule:
     - cron: "0 4 * * 1"
-  pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'vignettes/**'
-      - '_pkgdown.yml'
-      - '.agents/**'
-      - 'docs/**'
   workflow_dispatch:
 
 name: coverage.yaml
@@ -25,7 +18,7 @@ permissions:
 
 jobs:
   coverage:
-    uses: pedrobtz/r-actions/.github/workflows/coverage.yml@45cfa07adfc8f1a981df10c8c7006e14fa931cf1 # v1.56.0
+    uses: pedrobtz/r-actions/.github/workflows/coverage.yml@25ef8ffd7a6d67d412f7b847d96c299c776e1e4b # v1.63.0
     permissions:
       contents: write
     with:
